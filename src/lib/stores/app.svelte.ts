@@ -1,0 +1,184 @@
+// App-wide state: game mode, game data, and per-mode player progress.
+// PVE and PVP keep fully separate progress, as they are separate characters in game.
+
+import { loadGameData, loadMapConfigs } from '../api/tarkovdev';
+import type { GameData, GameMap, GameMode, Task } from '../api/types';
+import { readJson, writeJson } from './persist';
+
+export type Faction = 'Any' | 'USEC' | 'BEAR';
+
+export interface Progress {
+  /** Completed quest ids. */
+  completed: string[];
+  /** Completed objective ids (for partially done quests). */
+  objectives: string[];
+  /** Quests the player is tracking (feeds the map overlay and the future Raid Planner). */
+  tracked: string[];
+  level: number;
+  faction: Faction;
+  prestige: number;
+}
+
+const emptyProgress = (): Progress => ({
+  completed: [],
+  objectives: [],
+  tracked: [],
+  level: 1,
+  faction: 'Any',
+  prestige: 0,
+});
+
+const progressKey = (m: GameMode) => `progress:${m}`;
+
+class AppState {
+  mode = $state<GameMode>(readJson<GameMode>('mode', 'pve'));
+  data = $state<GameData | null>(null);
+  mapConfigs = $state<Awaited<ReturnType<typeof loadMapConfigs>>>([]);
+  loading = $state(false);
+  error = $state<string | null>(null);
+  savedAt = $state<number | null>(null);
+  stale = $state(false);
+  progress = $state<Progress>({ ...emptyProgress(), ...readJson(progressKey(this.mode), {}) });
+
+  completedSet = $derived(new Set(this.progress.completed));
+  objectiveSet = $derived(new Set(this.progress.objectives));
+  trackedSet = $derived(new Set(this.progress.tracked));
+
+  tasksById = $derived(new Map((this.data?.tasks ?? []).map((t) => [t.id, t])));
+  mapsByName = $derived(new Map((this.data?.maps ?? []).map((m) => [m.normalizedName, m])));
+
+  private loadToken = 0;
+
+  async load(force = false) {
+    const token = ++this.loadToken;
+    const mode = this.mode;
+    this.loading = true;
+    this.error = null;
+    try {
+      const [res, configs] = await Promise.all([loadGameData(mode, force), loadMapConfigs(force)]);
+      if (token !== this.loadToken) return; // mode switched mid-load
+      this.data = res.data;
+      this.savedAt = res.savedAt;
+      this.stale = res.stale;
+      this.mapConfigs = configs;
+    } catch (e) {
+      if (token !== this.loadToken) return;
+      this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (token === this.loadToken) this.loading = false;
+    }
+  }
+
+  setMode(mode: GameMode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    writeJson('mode', mode);
+    this.progress = { ...emptyProgress(), ...readJson(progressKey(mode), {}) };
+    this.data = null;
+    void this.load();
+  }
+
+  private saveProgress() {
+    writeJson(progressKey(this.mode), this.progress);
+  }
+
+  private toggleIn(list: 'completed' | 'objectives' | 'tracked', id: string, on?: boolean) {
+    const has = this.progress[list].includes(id);
+    const want = on ?? !has;
+    if (want === has) return;
+    this.progress[list] = want ? [...this.progress[list], id] : this.progress[list].filter((x) => x !== id);
+    this.saveProgress();
+  }
+
+  setCompleted(id: string, on?: boolean) {
+    this.toggleIn('completed', id, on);
+    // A finished quest no longer needs tracking.
+    if (this.completedSet.has(id)) this.toggleIn('tracked', id, false);
+  }
+  toggleObjective(id: string) {
+    this.toggleIn('objectives', id);
+  }
+  toggleTracked(id: string) {
+    this.toggleIn('tracked', id);
+  }
+  setLevel(level: number) {
+    this.progress.level = Math.max(1, Math.min(79, Math.round(level) || 1));
+    this.saveProgress();
+  }
+  setFaction(f: Faction) {
+    this.progress.faction = f;
+    this.saveProgress();
+  }
+
+  /** Wipe: clears quests and objectives, keeps faction and prestige. */
+  resetProgress() {
+    this.progress = { ...emptyProgress(), faction: this.progress.faction, prestige: this.progress.prestige };
+    this.saveProgress();
+  }
+  /** Prestige: same as a reset, but bumps the prestige counter. */
+  prestigeUp() {
+    const prestige = this.progress.prestige + 1;
+    this.progress = { ...emptyProgress(), faction: this.progress.faction, prestige };
+    this.saveProgress();
+  }
+
+  // ---- quest status ----
+
+  /** Status of every quest, recomputed whenever data or progress changes. */
+  statusById = $derived.by(() => {
+    const out = new Map<string, QuestStatus>();
+    const tasks = this.tasksById;
+    const completed = this.completedSet;
+    const { level, faction } = this.progress;
+    const visit = (task: Task, seen: Set<string>): QuestStatus => {
+      const memo = out.get(task.id);
+      if (memo) return memo;
+      let status: QuestStatus = 'available';
+      if (completed.has(task.id)) status = 'completed';
+      else if (!factionOk(task, faction)) status = 'other-faction';
+      else if ((task.minPlayerLevel ?? 0) > level) status = 'locked';
+      else {
+        seen.add(task.id);
+        for (const req of task.taskRequirements ?? []) {
+          const reqTask = req.task ? tasks.get(req.task.id) : undefined;
+          if (!reqTask || seen.has(reqTask.id)) continue;
+          const reqStatus = visit(reqTask, seen);
+          const needsComplete = req.status.includes('complete');
+          if (needsComplete ? reqStatus !== 'completed' : reqStatus === 'locked') {
+            status = 'locked';
+            break;
+          }
+        }
+      }
+      out.set(task.id, status);
+      return status;
+    };
+    for (const t of tasks.values()) visit(t, new Set());
+    return out;
+  });
+
+  questStatus(task: Task): QuestStatus {
+    return this.statusById.get(task.id) ?? 'locked';
+  }
+}
+
+export type QuestStatus = 'completed' | 'available' | 'locked' | 'other-faction';
+
+function factionOk(task: Task, faction: Faction) {
+  if (faction === 'Any' || !task.factionName || task.factionName === 'Any') return true;
+  return task.factionName === faction;
+}
+
+export const app = new AppState();
+
+/** Maps a quest's objectives touch, by normalizedName. */
+export function questMaps(task: Task): string[] {
+  const names = new Set<string>();
+  if (task.map) names.add(task.map.normalizedName);
+  for (const o of task.objectives) for (const m of o.maps ?? []) names.add(m.normalizedName);
+  return [...names];
+}
+
+export function mapDisplayName(maps: Map<string, GameMap>, normalizedName: string) {
+  return maps.get(normalizedName)?.name ?? normalizedName;
+}

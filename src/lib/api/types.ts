@@ -1,0 +1,143 @@
+// Shapes of the data we pull from the tarkov.dev GraphQL API.
+// Only the fields we query are typed. See src/lib/api/queries.ts.
+
+export type GameMode = 'regular' | 'pve';
+
+export interface Pos {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface MapRef {
+  id: string;
+  name?: string;
+  normalizedName: string;
+}
+
+export interface ItemRef {
+  id: string;
+  name: string;
+  shortName?: string;
+  iconLink?: string;
+}
+
+export interface Zone {
+  id: string;
+  map: MapRef | null;
+  position: Pos | null;
+  outline: Pos[] | null;
+  top: number | null;
+  bottom: number | null;
+}
+
+export interface Objective {
+  __typename: string;
+  id: string;
+  type: string;
+  description: string;
+  optional: boolean;
+  maps: MapRef[];
+  zones?: Zone[] | null;
+  requiredKeys?: (ItemRef[] | null)[] | null;
+  // TaskObjectiveItem
+  items?: ItemRef[];
+  count?: number;
+  foundInRaid?: boolean;
+  // TaskObjectiveQuestItem
+  questItem?: ItemRef;
+  possibleLocations?: { map: MapRef | null; positions: Pos[] | null }[] | null;
+  // TaskObjectiveMark
+  markerItem?: ItemRef;
+  // TaskObjectiveShoot
+  targetNames?: string[];
+  zoneNames?: string[];
+  // TaskObjectiveExtract
+  exitName?: string | null;
+  // TaskObjectiveUseItem
+  useAny?: ItemRef[];
+  // TaskObjectivePlayerLevel
+  playerLevel?: number;
+}
+
+export interface Task {
+  id: string;
+  name: string;
+  normalizedName: string;
+  trader: { id: string; name: string; normalizedName: string; imageLink?: string };
+  map: MapRef | null;
+  experience: number;
+  wikiLink: string | null;
+  taskImageLink: string | null;
+  minPlayerLevel: number | null;
+  kappaRequired: boolean | null;
+  lightkeeperRequired: boolean | null;
+  factionName: string | null;
+  taskRequirements: { task: { id: string; name: string } | null; status: string[] }[];
+  objectives: Objective[];
+}
+
+export interface Extract {
+  id: string;
+  name: string | null;
+  faction: string | null;
+  position: Pos | null;
+  outline: Pos[] | null;
+  top: number | null;
+  bottom: number | null;
+}
+
+export interface Transit {
+  id: string;
+  description: string | null;
+  conditions: string | null;
+  map: MapRef | null;
+  position: Pos | null;
+}
+
+export interface Spawn {
+  zoneName: string | null;
+  position: Pos;
+  sides: string[] | null;
+  categories: string[] | null;
+}
+
+export interface Lock {
+  lockType: string | null;
+  needsPower: boolean | null;
+  key: ItemRef | null;
+  position: Pos | null;
+}
+
+export interface LootContainerPos {
+  lootContainer: { id: string; name: string; normalizedName: string } | null;
+  position: Pos | null;
+}
+
+export interface Boss {
+  boss: { id: string; name: string; normalizedName: string; imagePortraitLink?: string };
+  spawnChance: number;
+  spawnLocations: { spawnKey: string; name: string; chance: number }[];
+}
+
+export interface GameMap {
+  id: string;
+  name: string;
+  normalizedName: string;
+  description: string | null;
+  wiki: string | null;
+  raidDuration: number | null;
+  players: string | null;
+  enemies: string[] | null;
+  bosses: Boss[];
+  spawns: Spawn[] | null;
+  extracts: Extract[] | null;
+  transits: Transit[] | null;
+  locks: Lock[] | null;
+  lootContainers: LootContainerPos[] | null;
+}
+
+export interface GameData {
+  maps: GameMap[];
+  tasks: Task[];
+}

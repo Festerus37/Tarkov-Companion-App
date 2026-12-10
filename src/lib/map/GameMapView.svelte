@@ -1,0 +1,347 @@
+<script lang="ts">
+  // Interactive map: tarkov.dev SVG (or tiles) as the base, our markers on top.
+  // Markers are drawn on a canvas (preferCanvas) so hundreds of them stay cheap
+  // on a weak PC. Re-create this component (with {#key}) when the map changes.
+  import L from 'leaflet';
+  import 'leaflet/dist/leaflet.css';
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import type { GameMap } from '../api/types';
+  import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
+  import { configBounds, makeCrs, toLatLng } from './crs';
+  import { layerById, type LayerId, type MarkerSpec } from './markers';
+
+  interface Props {
+    map: GameMap;
+    config: MapViewConfig | undefined;
+    markers: MarkerSpec[];
+    visible: Set<LayerId>;
+    /** Marker ids to zoom to (e.g. a quest's objectives). */
+    focus?: string[];
+    /** Marker id to emphasise (selected). */
+    selected?: string | null;
+    onMarkerClick?: (m: MarkerSpec) => void;
+  }
+
+  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick }: Props = $props();
+
+  let el: HTMLDivElement;
+  let lmap: L.Map | null = null;
+  let svgEl: SVGSVGElement | null = null;
+  let floorTiles: L.TileLayer | null = null;
+  const groups = new Map<LayerId, L.FeatureGroup>();
+  const byId = new Map<string, L.Layer>();
+  let floor = $state<string>('');
+  let baseError = $state<string | null>(null);
+
+  const floors = $derived(config?.layers ?? []);
+
+  onMount(() => {
+    if (!config) return;
+    const bounds = configBounds(config);
+    lmap = L.map(el, {
+      crs: makeCrs(config),
+      preferCanvas: true,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 90,
+      attributionControl: false,
+      minZoom: (config.minZoom ?? 1) - 1,
+      maxZoom: (config.maxZoom ?? 6) + 1,
+      maxBounds: bounds?.pad(0.5),
+    });
+    // Base map image gets its own pane under the markers (Leaflet's CSS would
+    // otherwise stack an SVG overlay above the canvas the markers are drawn on).
+    lmap.createPane('base').style.zIndex = '250';
+    lmap.zoomControl.setPosition('bottomleft');
+    if (bounds) lmap.fitBounds(bounds);
+    else lmap.setView([0, 0], 2);
+
+    void addBase(bounds);
+    addLabels();
+  });
+
+  onDestroy(() => {
+    lmap?.remove();
+    lmap = null;
+  });
+
+  async function addBase(bounds: L.LatLngBounds | undefined) {
+    if (!config || !lmap) return;
+    try {
+      if (config.svgPath && bounds) {
+        const text = await loadSvg(config.svgPath);
+        if (!lmap) return;
+        const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+        svgEl = doc.documentElement as unknown as SVGSVGElement;
+        svgEl.setAttribute('preserveAspectRatio', 'none');
+        L.svgOverlay(svgEl, bounds, { interactive: false, className: 'map-base', pane: 'base' }).addTo(lmap);
+        applySvgFloor();
+      } else if (config.tilePath) {
+        L.tileLayer(config.tilePath, {
+          tileSize: config.tileSize ?? 256,
+          bounds,
+          maxNativeZoom: config.maxZoom,
+          minNativeZoom: config.minZoom,
+          noWrap: true,
+        }).addTo(lmap).bringToBack();
+      } else {
+        baseError = 'No map image available for this map yet.';
+      }
+    } catch (e) {
+      baseError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** SVG maps keep each floor as a <g id="Second_Floor"> group; show only the chosen one. */
+  function applySvgFloor() {
+    if (!svgEl || !config) return;
+    for (const l of config.layers ?? []) {
+      if (!l.svgLayer) continue;
+      const g = svgEl.querySelector<SVGGElement>(`#${CSS.escape(l.svgLayer)}`);
+      if (g) g.style.display = l.name === floor ? '' : 'none';
+    }
+    const base = config.svgLayer ? svgEl.querySelector<SVGGElement>(`#${CSS.escape(config.svgLayer)}`) : null;
+    if (base) base.style.opacity = floor ? '0.35' : '1';
+  }
+
+  function applyTileFloor() {
+    if (!lmap || !config) return;
+    floorTiles?.remove();
+    floorTiles = null;
+    const layer = config.layers?.find((l) => l.name === floor);
+    if (layer?.tilePath && !config.svgPath) {
+      floorTiles = L.tileLayer(layer.tilePath, {
+        tileSize: config.tileSize ?? 256,
+        bounds: configBounds(config),
+        maxNativeZoom: config.maxZoom,
+        minNativeZoom: config.minZoom,
+        noWrap: true,
+      }).addTo(lmap);
+    }
+  }
+
+  $effect(() => {
+    void floor;
+    applySvgFloor();
+    applyTileFloor();
+  });
+
+  function addLabels() {
+    if (!lmap || !config?.labels) return;
+    for (const lb of config.labels) {
+      const icon = L.divIcon({
+        className: 'map-label',
+        html: `<span style="transform:rotate(${lb.rotation ?? 0}deg)">${escapeHtml(lb.text)}</span>`,
+        iconSize: [0, 0],
+      });
+      L.marker([lb.position[1], lb.position[0]], { icon, interactive: false, keyboard: false }).addTo(lmap);
+    }
+  }
+
+  function escapeHtml(s: string) {
+    return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+
+  function drawMarkers() {
+    if (!lmap) return;
+    for (const g of groups.values()) g.remove();
+    groups.clear();
+    byId.clear();
+    for (const m of markers) {
+      const def = layerById[m.layer];
+      const color = m.color ?? def.color;
+      let group = groups.get(m.layer);
+      if (!group) {
+        group = L.featureGroup();
+        groups.set(m.layer, group);
+      }
+      if (m.outline && m.outline.length > 2) {
+        L.polygon(m.outline.map(toLatLng), {
+          color,
+          weight: 1.5,
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(group);
+      }
+      let layer: L.Layer;
+      if (m.badge) {
+        layer = L.marker(toLatLng(m.pos), {
+          icon: L.divIcon({
+            className: 'quest-pin',
+            html: `<span style="background:${color}">${escapeHtml(m.badge)}</span>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+          }),
+        });
+      } else {
+        layer = L.circleMarker(toLatLng(m.pos), {
+          radius: m.layer === 'container' ? 4 : 6,
+          color: '#111',
+          weight: 1,
+          fillColor: color,
+          fillOpacity: 0.95,
+        });
+      }
+      (layer as L.Marker).bindTooltip(
+        `<b>${escapeHtml(m.title)}</b>${m.subtitle ? `<br>${escapeHtml(m.subtitle)}` : ''}`,
+        { direction: 'top', offset: [0, -8], className: 'map-tip' },
+      );
+      layer.on('click', () => onMarkerClick?.(m));
+      layer.addTo(group);
+      byId.set(m.id, layer);
+    }
+    untrack(applyVisibility);
+  }
+
+  function applyVisibility() {
+    if (!lmap) return;
+    for (const [id, g] of groups) {
+      if (visible.has(id)) g.addTo(lmap);
+      else g.remove();
+    }
+  }
+
+  function fitFocus() {
+    if (!lmap || focus.length === 0) return;
+    const pts = focus
+      .map((id) => byId.get(id))
+      .filter((l): l is L.Marker => !!l && 'getLatLng' in l)
+      .map((l) => l.getLatLng());
+    if (pts.length === 0) return;
+    lmap.fitBounds(L.latLngBounds(pts).pad(0.4), { maxZoom: (config?.maxZoom ?? 5) - 1 });
+  }
+
+  $effect(() => {
+    void markers;
+    drawMarkers();
+  });
+  $effect(() => {
+    void visible;
+    applyVisibility();
+  });
+  $effect(() => {
+    void focus;
+    fitFocus();
+  });
+  $effect(() => {
+    const id = selected;
+    for (const [mid, layer] of byId) {
+      const on = mid === id;
+      if (layer instanceof L.CircleMarker) layer.setStyle({ weight: on ? 3 : 1, color: on ? '#fff' : '#111' });
+      else if (layer instanceof L.Marker) layer.getElement()?.classList.toggle('selected', on);
+    }
+  });
+</script>
+
+<div class="map-wrap">
+  <div class="map" bind:this={el}></div>
+  {#if !config}
+    <div class="map-msg">No interactive map exists for {map.name} yet.</div>
+  {:else if baseError}
+    <div class="map-msg small">Map image failed to load: {baseError}</div>
+  {/if}
+  {#if floors.length > 0}
+    <div class="floors">
+      <button class:active={floor === ''} onclick={() => (floor = '')}>Ground</button>
+      {#each floors as f (f.name)}
+        <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.name}</button>
+      {/each}
+    </div>
+  {/if}
+  {#if config?.author}
+    <div class="credit">
+      Map: <a href={config.authorLink} target="_blank" rel="noreferrer">{config.author}</a> via tarkov.dev
+    </div>
+  {/if}
+</div>
+
+<style>
+  .map-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .map {
+    position: absolute;
+    inset: 0;
+    background: #0c0d0e;
+  }
+  .map-msg {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .map-msg.small {
+    inset: auto 0 2rem 0;
+    font-size: 0.85rem;
+  }
+  .floors {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .floors button {
+    font-size: 0.78rem;
+    padding: 3px 8px;
+    text-align: left;
+  }
+  .floors button.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .credit {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    z-index: 500;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  :global(.map-base) {
+    pointer-events: none;
+  }
+  :global(.map-label) {
+    pointer-events: none;
+  }
+  :global(.map-label span) {
+    display: inline-block;
+    transform-origin: center;
+    white-space: nowrap;
+    translate: -50% -50%;
+    color: #e8e2cf;
+    font-size: 12px;
+    font-weight: 600;
+    text-shadow: 0 0 3px #000, 0 0 3px #000;
+  }
+  :global(.quest-pin span) {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid #111;
+    color: #111;
+    font: 700 10px/1 system-ui, sans-serif;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
+  }
+  :global(.quest-pin.selected span) {
+    outline: 3px solid #fff;
+  }
+  :global(.map-tip) {
+    background: #15171a;
+    color: #e8e2cf;
+    border: 1px solid #3a3a32;
+    max-width: 320px;
+    white-space: normal;
+  }
+  :global(.leaflet-container) {
+    font: inherit;
+  }
+</style>

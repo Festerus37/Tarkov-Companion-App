@@ -1,0 +1,71 @@
+<script lang="ts">
+  import Header from './lib/components/Header.svelte';
+  import { app } from './lib/stores/app.svelte';
+  import { router } from './lib/stores/router.svelte';
+  import Home from './pages/Home.svelte';
+  import MapsPage from './pages/MapsPage.svelte';
+  import QuestsPage from './pages/QuestsPage.svelte';
+  import Placeholder from './pages/Placeholder.svelte';
+
+  void app.load();
+
+  const section = $derived(router.route.parts[0] ?? '');
+</script>
+
+<Header />
+
+<main>
+  {#if !app.data}
+    <div class="loading">
+      {#if app.error}
+        <p>Couldn't load game data from tarkov.dev: {app.error}</p>
+        <button onclick={() => app.load(true)}>Retry</button>
+      {:else}
+        <p class="muted">Loading {app.mode === 'pve' ? 'PVE' : 'PVP'} data from tarkov.dev…</p>
+      {/if}
+    </div>
+  {:else if section === 'maps'}
+    <MapsPage />
+  {:else if section === 'quests'}
+    <QuestsPage />
+  {:else if section === 'planner'}
+    <Placeholder title="Raid Planner" note="Pick tracked quests, choose a spawn, get a rough route to exfil. Next up after maps and quests." />
+  {:else if section === 'loot'}
+    <Placeholder title="Loot" note="In-game category tree with known spawn locations. Planned." />
+  {:else if section === 'hideout'}
+    <Placeholder title="Hideout" note="Per-station upgrade columns with item requirements. Planned." />
+  {:else if section === 'enemies'}
+    <Placeholder title="Enemies" note="Bosses, raiders and guards with spawn chances per map. Planned." />
+  {:else}
+    <Home />
+  {/if}
+</main>
+
+{#if app.data && app.stale}
+  <div class="toast">Offline: showing cached data from {new Date(app.savedAt ?? 0).toLocaleString()}.</div>
+{/if}
+
+<style>
+  main {
+    height: calc(100vh - var(--header-h));
+  }
+  .loading {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    height: 100%;
+  }
+  .toast {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    translate: -50% 0;
+    background: var(--panel-2);
+    border: 1px solid var(--warn);
+    color: var(--warn);
+    padding: 6px 12px;
+    border-radius: 6px;
+    z-index: 2000;
+    font-size: 0.85rem;
+  }
+</style>

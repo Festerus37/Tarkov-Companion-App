@@ -55,7 +55,14 @@ class AppState {
     this.loading = true;
     this.error = null;
     try {
-      const [res, configs] = await Promise.all([loadGameData(mode, force), loadMapConfigs(force)]);
+      // Map render config failing shouldn't block quests; maps then show a message.
+      const [res, configs] = await Promise.all([
+        loadGameData(mode, force),
+        loadMapConfigs(force).catch((e) => {
+          console.warn('map config failed', e);
+          return [];
+        }),
+      ]);
       if (token !== this.loadToken) return; // mode switched mid-load
       this.data = res.data;
       this.savedAt = res.savedAt;

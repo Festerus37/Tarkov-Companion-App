@@ -1,4 +1,5 @@
 import { cached } from './cache';
+import { httpText } from './http';
 import { MAPS_QUERY, TASKS_QUERY } from './queries';
 import type { GameData, GameMap, GameMode, Task } from './types';
 
@@ -12,13 +13,8 @@ const SIX_HOURS = 6 * 60 * 60 * 1000;
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
 async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const res = await fetch(API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query, variables }),
-  });
-  if (!res.ok) throw new Error(`tarkov.dev API returned HTTP ${res.status}`);
-  const body = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  const text = await httpText(API, JSON.stringify({ query, variables }));
+  const body = JSON.parse(text) as { data?: T; errors?: { message: string }[] };
   // tarkov.dev often returns partial data with a few errors (e.g. one broken
   // objective). Keep the data when we have it and only log the errors.
   if (body.errors?.length) console.warn('tarkov.dev GraphQL errors', body.errors);
@@ -85,9 +81,7 @@ interface MapConfigGroup {
 
 export async function loadMapConfigs(force = false): Promise<MapConfigGroup[]> {
   const res = await cached<MapConfigGroup[]>('mapconfig', ONE_DAY, async () => {
-    const r = await fetch(MAP_CONFIG_URL);
-    if (!r.ok) throw new Error(`Map config download failed: HTTP ${r.status}`);
-    return (await r.json()) as MapConfigGroup[];
+    return JSON.parse(await httpText(MAP_CONFIG_URL)) as MapConfigGroup[];
   }, force);
   return res.value;
 }
@@ -107,9 +101,7 @@ export function findMapConfig(groups: MapConfigGroup[], normalizedName: string):
 
 export async function loadSvg(url: string): Promise<string> {
   const res = await cached<string>(`svg:${url}`, ONE_DAY * 7, async () => {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`Map image download failed: HTTP ${r.status}`);
-    return await r.text();
+    return await httpText(url);
   });
   return res.value;
 }

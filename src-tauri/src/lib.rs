@@ -1,12 +1,95 @@
-// Native side of the app. Kept minimal for now: the UI does its own HTTP and
-// caching. Planned native pieces (all read-only, never game memory/network):
+// Native side of the app.
+//
+// All network requests go through `http_request` here instead of the webview's
+// fetch(): the webview is subject to CORS and CSP rules (which broke data
+// loading in v0.1), Rust is not. Only a fixed list of hosts is allowed.
+//
+// Planned native pieces (all read-only, never game memory/network):
 //   - log reader: watch the Tarkov "Logs" folder for quest/raid events
 //   - squad sync client (Supabase)
+
+use std::time::Duration;
+
+const ALLOWED_HOSTS: &[&str] = &["api.tarkov.dev", "assets.tarkov.dev", "raw.githubusercontent.com"];
+
+fn client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("tarkov-companion/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(90))
+            .build()
+            .expect("failed to build HTTP client")
+    })
+}
+
+/// GET (no body) or POST (JSON body) a URL on an allowed host; returns the response text.
+#[tauri::command]
+async fn http_request(url: String, body: Option<String>) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|e| format!("bad URL {url}: {e}"))?;
+    let host = parsed.host_str().unwrap_or_default().to_string();
+    if parsed.scheme() != "https" || !ALLOWED_HOSTS.contains(&host.as_str()) {
+        return Err(format!("host not allowed: {host}"));
+    }
+
+    let req = match body {
+        Some(b) => client()
+            .post(parsed)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .body(b),
+        None => client().get(parsed),
+    };
+    let res = req.send().await.map_err(|e| format!("{host}: {}", describe(&e)))?;
+    let status = res.status();
+    let text = res.text().await.map_err(|e| format!("{host}: reading response failed: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("{host} returned HTTP {status}"));
+    }
+    Ok(text)
+}
+
+fn describe(e: &reqwest::Error) -> String {
+    use std::error::Error;
+    // Walk the source chain so the UI shows the real cause (DNS, TLS, timeout...).
+    let mut msg = e.to_string();
+    let mut src = e.source();
+    while let Some(s) = src {
+        msg.push_str(": ");
+        msg.push_str(&s.to_string());
+        src = s.source();
+    }
+    msg
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![http_request])
         .run(tauri::generate_context!())
         .expect("error while running Tarkov Companion");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_other_hosts() {
+        let r = tauri::async_runtime::block_on(http_request("https://example.com/".into(), None));
+        assert!(r.unwrap_err().contains("not allowed"));
+    }
+
+    // Needs network: cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn fetches_map_config() {
+        let r = tauri::async_runtime::block_on(http_request(
+            "https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json".into(),
+            None,
+        ));
+        assert!(r.unwrap().contains("svgPath"));
+    }
 }

@@ -1,4 +1,5 @@
 // GraphQL queries against https://api.tarkov.dev/graphql
+// GAME_MODE is replaced with pve/regular before sending (see withMode).
 // Schema reference: https://github.com/the-hideout/tarkov-api (schema-static.mjs)
 
 const POS = 'x y z';
@@ -8,8 +9,8 @@ const ZONES = `zones { id map { ${MAPREF} } position { ${POS} } outline { ${POS}
 const KEYS = `requiredKeys { ${ITEM} }`;
 
 export const MAPS_QUERY = `
-query Maps($gameMode: GameMode) {
-  maps(gameMode: $gameMode, lang: en) {
+query Maps {
+  maps(gameMode: GAME_MODE, lang: en) {
     id name normalizedName description wiki raidDuration players enemies
     bosses {
       boss { id name normalizedName imagePortraitLink }
@@ -25,8 +26,8 @@ query Maps($gameMode: GameMode) {
 }`;
 
 export const TASKS_QUERY = `
-query Tasks($gameMode: GameMode) {
-  tasks(gameMode: $gameMode, lang: en) {
+query Tasks {
+  tasks(gameMode: GAME_MODE, lang: en) {
     id name normalizedName experience wikiLink taskImageLink minPlayerLevel
     kappaRequired lightkeeperRequired factionName
     trader { id name normalizedName imageLink }
@@ -50,3 +51,5 @@ query Tasks($gameMode: GameMode) {
     }
   }
 }`;
+
+export const withMode = (query: string, mode: 'pve' | 'regular') => query.replace('GAME_MODE', mode);

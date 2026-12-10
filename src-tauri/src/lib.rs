@@ -45,7 +45,9 @@ async fn http_request(url: String, body: Option<String>) -> Result<String, Strin
     let status = res.status();
     let text = res.text().await.map_err(|e| format!("{host}: reading response failed: {e}"))?;
     if !status.is_success() {
-        return Err(format!("{host} returned HTTP {status}"));
+        // Include the start of the body: GraphQL servers explain what was wrong there.
+        let snippet: String = text.chars().take(600).collect();
+        return Err(format!("{host} returned HTTP {status}: {}", snippet.trim()));
     }
     Ok(text)
 }

@@ -1,6 +1,6 @@
 import { cached } from './cache';
 import { httpText } from './http';
-import { MAPS_QUERY, TASKS_QUERY } from './queries';
+import { MAPS_QUERY, TASKS_QUERY, withMode } from './queries';
 import type { GameData, GameMap, GameMode, Task } from './types';
 
 const API = 'https://api.tarkov.dev/graphql';
@@ -12,8 +12,8 @@ const MAP_CONFIG_URL =
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
-async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const text = await httpText(API, JSON.stringify({ query, variables }));
+async function gql<T>(query: string): Promise<T> {
+  const text = await httpText(API, JSON.stringify({ query }));
   const body = JSON.parse(text) as { data?: T; errors?: { message: string }[] };
   // tarkov.dev often returns partial data with a few errors (e.g. one broken
   // objective). Keep the data when we have it and only log the errors.
@@ -31,10 +31,10 @@ export interface LoadResult {
 export async function loadGameData(mode: GameMode, force = false): Promise<LoadResult> {
   const [maps, tasks] = await Promise.all([
     cached<GameMap[]>(`maps:${mode}`, SIX_HOURS, async () =>
-      (await gql<{ maps: GameMap[] }>(MAPS_QUERY, { gameMode: mode })).maps.filter(Boolean),
+      (await gql<{ maps: GameMap[] }>(withMode(MAPS_QUERY, mode))).maps.filter(Boolean),
     force),
     cached<Task[]>(`tasks:${mode}`, SIX_HOURS, async () =>
-      (await gql<{ tasks: Task[] }>(TASKS_QUERY, { gameMode: mode })).tasks.filter(Boolean),
+      (await gql<{ tasks: Task[] }>(withMode(TASKS_QUERY, mode))).tasks.filter(Boolean),
     force),
   ]);
   return {

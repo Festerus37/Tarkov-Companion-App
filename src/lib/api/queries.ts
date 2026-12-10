@@ -1,5 +1,10 @@
 // GraphQL queries against https://api.tarkov.dev/graphql
-// GAME_MODE is replaced with pve/regular before sending (see withMode).
+// ARGS is replaced with gameMode/lang/limit/offset before sending (see withArgs).
+//
+// Why pages: tarkov.dev serves repeated queries from cache, but a query it has
+// not seen is computed by their origin server under a 20 s limit. One giant
+// "all tasks with all objectives" query blew that limit and came back as
+// "GraphQL server unavailable" (HTTP 422/503). Small pages stay well under it.
 // Schema reference: https://github.com/the-hideout/tarkov-api (schema-static.mjs)
 
 const POS = 'x y z';
@@ -10,7 +15,7 @@ const KEYS = `requiredKeys { ${ITEM} }`;
 
 export const MAPS_QUERY = `
 query Maps {
-  maps(gameMode: GAME_MODE, lang: en) {
+  maps(ARGS) {
     id name normalizedName description wiki raidDuration players enemies
     bosses {
       boss { id name normalizedName imagePortraitLink }
@@ -20,6 +25,14 @@ query Maps {
     spawns { zoneName sides categories position { ${POS} } }
     extracts { id name faction position { ${POS} } outline { ${POS} } top bottom }
     transits { id description conditions map { ${MAPREF} } position { ${POS} } }
+  }
+}`;
+
+/** Heavier per-map extras, fetched separately and allowed to fail. */
+export const MAP_EXTRAS_QUERY = `
+query MapExtras {
+  maps(ARGS) {
+    id
     locks { lockType needsPower key { ${ITEM} } position { ${POS} } }
     lootContainers { lootContainer { id name normalizedName } position { ${POS} } }
   }
@@ -27,7 +40,7 @@ query Maps {
 
 export const TASKS_QUERY = `
 query Tasks {
-  tasks(gameMode: GAME_MODE, lang: en) {
+  tasks(ARGS) {
     id name normalizedName experience wikiLink taskImageLink minPlayerLevel
     kappaRequired lightkeeperRequired factionName
     trader { id name normalizedName imageLink }
@@ -52,4 +65,5 @@ query Tasks {
   }
 }`;
 
-export const withMode = (query: string, mode: 'pve' | 'regular') => query.replace('GAME_MODE', mode);
+export const withArgs = (query: string, mode: 'pve' | 'regular', limit: number, offset: number) =>
+  query.replace('ARGS', `gameMode: ${mode}, lang: en, limit: ${limit}, offset: ${offset}`);

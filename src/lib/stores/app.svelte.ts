@@ -36,6 +36,7 @@ class AppState {
   mapConfigs = $state<Awaited<ReturnType<typeof loadMapConfigs>>>([]);
   loading = $state(false);
   error = $state<string | null>(null);
+  progressMsg = $state('');
   savedAt = $state<number | null>(null);
   stale = $state(false);
   progress = $state<Progress>({ ...emptyProgress(), ...readJson(progressKey(this.mode), {}) });
@@ -57,7 +58,7 @@ class AppState {
     try {
       // Map render config failing shouldn't block quests; maps then show a message.
       const [res, configs] = await Promise.all([
-        loadGameData(mode, force),
+        loadGameData(mode, force, (m) => (this.progressMsg = m)),
         loadMapConfigs(force).catch((e) => {
           console.warn('map config failed', e);
           return [];

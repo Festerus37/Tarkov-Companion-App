@@ -1,6 +1,6 @@
 import { cached } from './cache';
 import { httpText } from './http';
-import { MAPS_QUERY, TASKS_QUERY, withMode } from './queries';
+import { MAP_EXTRAS_QUERY, MAPS_QUERY, TASKS_QUERY, withArgs } from './queries';
 import type { GameData, GameMap, GameMode, Task } from './types';
 
 const API = 'https://api.tarkov.dev/graphql';
@@ -12,14 +12,71 @@ const MAP_CONFIG_URL =
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Server-side hiccups worth retrying (tarkov.dev origin busy or timed out). */
+const transient = (msg: string) => /HTTP (422|429|5\d\d)|unavailable|timed? ?out|timeout/i.test(msg);
+
 async function gql<T>(query: string): Promise<T> {
-  const text = await httpText(API, JSON.stringify({ query }));
-  const body = JSON.parse(text) as { data?: T; errors?: { message: string }[] };
-  // tarkov.dev often returns partial data with a few errors (e.g. one broken
-  // objective). Keep the data when we have it and only log the errors.
-  if (body.errors?.length) console.warn('tarkov.dev GraphQL errors', body.errors);
-  if (!body.data) throw new Error(body.errors?.[0]?.message ?? 'Empty response from tarkov.dev');
-  return body.data;
+  let lastErr: unknown;
+  for (const wait of [0, 2000, 6000]) {
+    if (wait) await sleep(wait);
+    try {
+      const text = await httpText(API, JSON.stringify({ query }));
+      const body = JSON.parse(text) as { data?: T; errors?: ({ message: string } | string)[] };
+      // tarkov.dev often returns partial data with a few errors (e.g. one broken
+      // objective). Keep the data when we have it and only log the errors.
+      if (body.errors?.length) console.warn('tarkov.dev GraphQL errors', body.errors);
+      if (!body.data) {
+        const first = body.errors?.[0];
+        throw new Error(typeof first === 'string' ? first : (first?.message ?? 'Empty response from tarkov.dev'));
+      }
+      return body.data;
+    } catch (e) {
+      lastErr = e;
+      if (!transient(e instanceof Error ? e.message : String(e))) break;
+    }
+  }
+  throw lastErr;
+}
+
+/** Fetch a list query page by page until a short page comes back. */
+async function paged<T>(
+  query: string,
+  field: string,
+  mode: GameMode,
+  pageSize: number,
+  onProgress?: (n: number) => void,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const data = await gql<Record<string, T[]>>(withArgs(query, mode, pageSize, offset));
+    const page = (data[field] ?? []).filter(Boolean);
+    out.push(...page);
+    onProgress?.(out.length);
+    if (page.length < pageSize) return out;
+  }
+}
+
+async function fetchMaps(mode: GameMode): Promise<GameMap[]> {
+  const maps = await paged<GameMap>(MAPS_QUERY, 'maps', mode, 4);
+  try {
+    const extras = await paged<Pick<GameMap, 'id' | 'locks' | 'lootContainers'>>(MAP_EXTRAS_QUERY, 'maps', mode, 2);
+    const byId = new Map(extras.map((e) => [e.id, e]));
+    for (const m of maps) {
+      const e = byId.get(m.id);
+      m.locks = e?.locks ?? [];
+      m.lootContainers = e?.lootContainers ?? [];
+    }
+  } catch (e) {
+    // Doors and containers are nice-to-have; the maps still work without them.
+    console.warn('map extras failed', e);
+    for (const m of maps) {
+      m.locks = [];
+      m.lootContainers = [];
+    }
+  }
+  return maps;
 }
 
 export interface LoadResult {
@@ -28,15 +85,15 @@ export interface LoadResult {
   stale: boolean;
 }
 
-export async function loadGameData(mode: GameMode, force = false): Promise<LoadResult> {
-  const [maps, tasks] = await Promise.all([
-    cached<GameMap[]>(`maps:${mode}`, SIX_HOURS, async () =>
-      (await gql<{ maps: GameMap[] }>(withMode(MAPS_QUERY, mode))).maps.filter(Boolean),
-    force),
-    cached<Task[]>(`tasks:${mode}`, SIX_HOURS, async () =>
-      (await gql<{ tasks: Task[] }>(withMode(TASKS_QUERY, mode))).tasks.filter(Boolean),
-    force),
-  ]);
+export async function loadGameData(mode: GameMode, force = false, onProgress?: (msg: string) => void): Promise<LoadResult> {
+  // Sequential on purpose: fewer parallel cache misses on tarkov.dev's side.
+  const maps = await cached<GameMap[]>(`maps:${mode}`, SIX_HOURS, () => {
+    onProgress?.('maps');
+    return fetchMaps(mode);
+  }, force);
+  const tasks = await cached<Task[]>(`tasks:${mode}`, SIX_HOURS, () =>
+    paged<Task>(TASKS_QUERY, 'tasks', mode, 60, (n) => onProgress?.(`quests (${n})`)),
+  force);
   return {
     data: { maps: maps.value, tasks: tasks.value },
     savedAt: Math.min(maps.savedAt, tasks.savedAt),

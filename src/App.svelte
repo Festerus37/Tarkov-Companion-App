@@ -21,7 +21,8 @@
         <p>Couldn't load game data from tarkov.dev: {app.error}</p>
         <button onclick={() => app.load(true)}>Retry</button>
       {:else}
-        <p class="muted">Loading {app.mode === 'pve' ? 'PVE' : 'PVP'} data from tarkov.dev…</p>
+        <p class="muted">Loading {app.mode === 'pve' ? 'PVE' : 'PVP'} {app.progressMsg || 'data'} from tarkov.dev…</p>
+        <p class="muted small">The first load can take up to a minute. After that it's cached on this PC.</p>
       {/if}
     </div>
   {:else if section === 'maps'}
@@ -54,6 +55,9 @@
     place-content: center;
     justify-items: center;
     height: 100%;
+  }
+  .small {
+    font-size: 0.8rem;
   }
   .toast {
     position: fixed;

@@ -53,7 +53,9 @@
     const areas = spawnAreaMarkers(spawnAreasFor(gameMap, config?.labels, all));
     return [...all.filter((m) => m.layer !== 'spawn-pmc'), ...areas];
   });
-  const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet) : []);
+  // Plain pings here: quest area outlines cluttered small maps (Factory). The
+  // Raid Planner still draws the area of each stop on the route.
+  const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet).map((m) => ({ ...m, outline: undefined })) : []);
   const markers = $derived([...baseMarkers, ...qMarkers]);
   const counts = $derived.by(() => {
     const c: Partial<Record<LayerId, number>> = {};

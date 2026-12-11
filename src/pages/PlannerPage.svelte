@@ -146,7 +146,13 @@
     return out;
   });
 
-  const spawnMarkers = $derived(spawnAreaMarkers(spawns, 'click to start the route here'));
+  // Once you've picked your spawn the others fade out, so the route stands out.
+  // They stay clickable in case you picked the wrong one.
+  const spawnMarkers = $derived(
+    spawnAreaMarkers(spawns, spawnId ? 'click to switch your spawn here' : 'click to start the route here').map((m) =>
+      spawnId && m.id !== spawnId ? { ...m, color: '#3d5266', radius: 4 } : m,
+    ),
+  );
   const markers = $derived([
     ...baseMarkers.filter((m) => m.layer !== 'spawn-pmc'),
     ...spawnMarkers,

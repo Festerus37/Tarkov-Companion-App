@@ -39,7 +39,7 @@
   let baseError = $state<string | null>(null);
 
   // Top floor first, Ground in its place, basements last (see floors.ts).
-  const floors = $derived(config?.layers?.length ? orderFloors(config.layers, (map.spawns ?? []).map((sp) => sp?.position).filter((p): p is NonNullable<typeof p> => !!p)) : []);
+  const floors = $derived(config?.layers?.length ? orderFloors(config.layers, config.heightRange) : []);
 
   onMount(() => {
     if (!config) return;
@@ -275,9 +275,16 @@
   {/if}
   {#if floors.length > 0}
     <div class="floors">
-      {#each floors as f, i (f.name + i)}
-        <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.label}</button>
-      {/each}
+      {#if floors.length > 8}
+        <!-- Icebreaker has 17 decks: a list is easier than a wall of buttons. -->
+        <select value={floor} onchange={(e) => (floor = e.currentTarget.value)} size={Math.min(floors.length, 18)}>
+          {#each floors as f, i (f.name + i)}<option value={f.name}>{f.label}</option>{/each}
+        </select>
+      {:else}
+        {#each floors as f, i (f.name + i)}
+          <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.label}</button>
+        {/each}
+      {/if}
     </div>
   {/if}
   {#if config?.author}
@@ -323,6 +330,11 @@
     font-size: 0.78rem;
     padding: 3px 8px;
     text-align: left;
+  }
+  .floors select {
+    font-size: 0.78rem;
+    padding: 2px;
+    max-width: 180px;
   }
   .floors button.active {
     border-color: var(--accent);

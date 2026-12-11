@@ -2,7 +2,7 @@
   import { findMapConfig } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
-  import { LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';

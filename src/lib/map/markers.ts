@@ -15,7 +15,10 @@ export type LayerId =
   | 'spawn-sniper'
   | 'lock'
   | 'container'
-  | 'quest';
+  | 'quest'
+  | 'route-stop'
+  | 'route-alt'
+  | 'cart';
 
 export interface LayerDef {
   id: LayerId;
@@ -23,6 +26,8 @@ export interface LayerDef {
   group: 'Extractions' | 'Spawns' | 'Quests' | 'Keys' | 'Loot';
   color: string;
   defaultOn: boolean;
+  /** Only used by the Raid Planner; hidden from the Maps page filters. */
+  plannerOnly?: boolean;
 }
 
 export const LAYERS: LayerDef[] = [
@@ -37,7 +42,13 @@ export const LAYERS: LayerDef[] = [
   { id: 'quest', label: 'Quest objectives', group: 'Quests', color: '#f0a030', defaultOn: true },
   { id: 'lock', label: 'Locked doors', group: 'Keys', color: '#d8d8d8', defaultOn: false },
   { id: 'container', label: 'Loot containers', group: 'Loot', color: '#7a6a4f', defaultOn: false },
+  { id: 'route-stop', label: 'Route stops', group: 'Quests', color: '#f0a030', defaultOn: true, plannerOnly: true },
+  { id: 'route-alt', label: 'Other possible spots', group: 'Quests', color: '#8a6a3a', defaultOn: true, plannerOnly: true },
+  { id: 'cart', label: 'Cart item spawns', group: 'Loot', color: '#e0e060', defaultOn: true, plannerOnly: true },
 ];
+
+/** Layers shown in the Maps page filter list. */
+export const MAP_LAYERS = LAYERS.filter((l) => !l.plannerOnly);
 
 export const layerById = Object.fromEntries(LAYERS.map((l) => [l.id, l])) as Record<LayerId, LayerDef>;
 
@@ -56,6 +67,15 @@ export interface MarkerSpec {
   color?: string;
   /** Short text drawn in the marker (e.g. quest initials). */
   badge?: string;
+  /** Circle radius override for plain (non-badge) markers. */
+  radius?: number;
+}
+
+export interface MapLine {
+  points: Pos[];
+  color: string;
+  dashed?: boolean;
+  weight?: number;
 }
 
 const has = (arr: string[] | null | undefined, v: string) => !!arr?.some((x) => x.toLowerCase() === v);
@@ -131,7 +151,7 @@ function initials(name: string) {
     .join('');
 }
 
-function objectivePositions(o: Objective, mapId: string): { pos: Pos; outline?: Pos[] }[] {
+export function objectivePositions(o: Objective, mapId: string): { pos: Pos; outline?: Pos[] }[] {
   const out: { pos: Pos; outline?: Pos[] }[] = [];
   for (const z of o.zones ?? []) {
     if (!z?.position || (z.map && z.map.id !== mapId)) continue;

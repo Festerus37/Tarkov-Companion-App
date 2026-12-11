@@ -5,6 +5,7 @@
   import Home from './pages/Home.svelte';
   import MapsPage from './pages/MapsPage.svelte';
   import QuestsPage from './pages/QuestsPage.svelte';
+  import PlannerPage from './pages/PlannerPage.svelte';
   import Placeholder from './pages/Placeholder.svelte';
 
   void app.load();
@@ -42,7 +43,7 @@
   {:else if section === 'quests'}
     <QuestsPage />
   {:else if section === 'planner'}
-    <Placeholder title="Raid Planner" note="Pick tracked quests, choose a spawn, get a rough route to exfil. Next up after maps and quests." />
+    <PlannerPage />
   {:else if section === 'loot'}
     <Placeholder title="Loot" note="In-game category tree with known spawn locations. Planned." />
   {:else if section === 'hideout'}

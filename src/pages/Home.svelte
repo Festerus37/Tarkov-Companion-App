@@ -15,7 +15,7 @@
   const TILES = [
     { id: 'quests', label: 'Quests', note: 'Active quests, objectives, needed items and keys' },
     { id: 'maps', label: 'Maps', note: 'Interactive maps: extracts, spawns, quest objectives' },
-    { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests (coming next)' },
+    { id: 'planner', label: 'Raid Planner', note: 'Rough route through tracked quests, spawn to exfil' },
     { id: 'loot', label: 'Loot', note: 'Item categories and spawns (planned)' },
     { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees (planned)' },
     { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances (planned)' },

@@ -67,3 +67,15 @@ query Tasks {
 
 export const withArgs = (query: string, mode: 'pve' | 'regular', limit: number, offset: number) =>
   query.replace('ARGS', `gameMode: ${mode}, lang: en, limit: ${limit}, offset: ${offset}`);
+
+/**
+ * Loose loot spawn points per map (which items can appear where). Big, so it
+ * is only fetched when the Raid Planner shows Cart items, one map per page.
+ */
+export const LOOSE_LOOT_QUERY = `
+query LooseLoot {
+  maps(ARGS) {
+    id
+    lootLoose { items { id } position { ${POS} } }
+  }
+}`;

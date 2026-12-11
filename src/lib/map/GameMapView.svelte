@@ -8,7 +8,7 @@
   import type { GameMap } from '../api/types';
   import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
   import { configBounds, makeCrs, toLatLng } from './crs';
-  import { layerById, type LayerId, type MarkerSpec } from './markers';
+  import { layerById, type LayerId, type MapLine, type MarkerSpec } from './markers';
 
   interface Props {
     map: GameMap;
@@ -20,9 +20,13 @@
     /** Marker id to emphasise (selected). */
     selected?: string | null;
     onMarkerClick?: (m: MarkerSpec) => void;
+    /** Polylines drawn under the markers (Raid Planner route). */
+    lines?: MapLine[];
   }
 
-  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick }: Props = $props();
+  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [] }: Props = $props();
+  let lineGroup: L.LayerGroup | null = null;
+  let routeRenderer: L.Renderer | null = null;
 
   let el: HTMLDivElement;
   let lmap: L.Map | null = null;
@@ -52,6 +56,9 @@
     // Base map image gets its own pane under the markers (Leaflet's CSS would
     // otherwise stack an SVG overlay above the canvas the markers are drawn on).
     lmap.createPane('base').style.zIndex = '250';
+    // Route lines sit between the map image and the markers.
+    lmap.createPane('route').style.zIndex = '300';
+    routeRenderer = L.svg({ pane: 'route' });
     lmap.zoomControl.setPosition('bottomleft');
     if (bounds) lmap.fitBounds(bounds);
     else lmap.setView([0, 0], 2);
@@ -175,7 +182,7 @@
         });
       } else {
         layer = L.circleMarker(toLatLng(m.pos), {
-          radius: m.layer === 'container' ? 4 : 6,
+          radius: m.radius ?? (m.layer === 'container' ? 4 : 6),
           color: '#111',
           weight: 1,
           fillColor: color,
@@ -211,6 +218,30 @@
     lmap.fitBounds(L.latLngBounds(pts).pad(0.4), { maxZoom: (config?.maxZoom ?? 5) - 1 });
   }
 
+  function drawLines() {
+    if (!lmap) return;
+    lineGroup?.remove();
+    lineGroup = L.layerGroup();
+    for (const l of lines) {
+      if (l.points.length < 2) continue;
+      const pts = l.points.map(toLatLng);
+      // Dark casing first so the line reads on both light and dark map areas.
+      L.polyline(pts, { color: '#000', weight: (l.weight ?? 3) + 3, opacity: 0.55, interactive: false, renderer: routeRenderer ?? undefined }).addTo(lineGroup);
+      L.polyline(pts, {
+        color: l.color,
+        weight: l.weight ?? 3,
+        dashArray: l.dashed ? '6 8' : undefined,
+        interactive: false,
+        renderer: routeRenderer ?? undefined,
+      }).addTo(lineGroup);
+    }
+    lineGroup.addTo(lmap);
+  }
+
+  $effect(() => {
+    void lines;
+    drawLines();
+  });
   $effect(() => {
     void markers;
     drawMarkers();

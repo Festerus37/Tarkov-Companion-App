@@ -1,7 +1,7 @@
 import { cached } from './cache';
 import { httpText } from './http';
-import { MAP_EXTRAS_QUERY, MAPS_QUERY, TASKS_QUERY, withArgs } from './queries';
-import type { GameData, GameMap, GameMode, Task } from './types';
+import { LOOSE_LOOT_QUERY, MAP_EXTRAS_QUERY, MAPS_QUERY, TASKS_QUERY, withArgs } from './queries';
+import type { GameData, GameMap, GameMode, Pos, Task } from './types';
 
 const API = 'https://api.tarkov.dev/graphql';
 // Map rendering config (SVG paths, coordinate transforms, floors) lives in the
@@ -159,6 +159,27 @@ export function findMapConfig(groups: MapConfigGroup[], normalizedName: string):
 export async function loadSvg(url: string): Promise<string> {
   const res = await cached<string>(`svg:${url}`, ONE_DAY * 7, async () => {
     return await httpText(url);
+  });
+  return res.value;
+}
+
+// ---- loose loot (Raid Planner cart markers) ----
+
+/** Per map id: spawn points, each with the item ids that can appear there. */
+export type LooseLoot = Record<string, { items: string[]; pos: Pos }[]>;
+
+export async function loadLooseLoot(mode: GameMode): Promise<LooseLoot> {
+  const res = await cached<LooseLoot>(`loose:${mode}`, ONE_DAY, async () => {
+    type Raw = { id: string; lootLoose: { items: { id: string }[] | null; position: Pos | null }[] | null };
+    const maps = await paged<Raw>(LOOSE_LOOT_QUERY, 'maps', mode, 1);
+    const out: LooseLoot = {};
+    for (const m of maps) {
+      // Keep only what we need: the raw response repeats full objects.
+      out[m.id] = (m.lootLoose ?? [])
+        .filter((l) => l.position && l.items?.length)
+        .map((l) => ({ items: l.items!.map((i) => i.id), pos: l.position! }));
+    }
+    return out;
   });
   return res.value;
 }

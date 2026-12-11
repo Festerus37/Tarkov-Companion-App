@@ -12,7 +12,7 @@ export interface Progress {
   completed: string[];
   /** Completed objective ids (for partially done quests). */
   objectives: string[];
-  /** Quests the player is tracking (feeds the map overlay and the future Raid Planner). */
+  /** Quests the player is tracking (feeds the map overlay and the Raid Planner). */
   tracked: string[];
   level: number;
   faction: Faction;

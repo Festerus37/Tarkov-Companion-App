@@ -15,6 +15,12 @@
     const t = setTimeout(() => app.load(), 120_000);
     return () => clearTimeout(t);
   });
+  // Running on old data (offline or bundled snapshot): try for fresh data now and then.
+  $effect(() => {
+    if (!app.data || !app.stale || app.loading) return;
+    const t = setTimeout(() => app.load(true), 600_000);
+    return () => clearTimeout(t);
+  });
 
   const section = $derived(router.route.parts[0] ?? '');
 </script>
@@ -55,7 +61,7 @@
 </main>
 
 {#if app.data && app.stale}
-  <div class="toast">Offline: showing cached data from {new Date(app.savedAt ?? 0).toLocaleString()}.</div>
+  <div class="toast">tarkov.dev unreachable: showing saved data from {new Date(app.savedAt ?? 0).toLocaleString()}. Retrying every 10 minutes.</div>
 {/if}
 
 <style>

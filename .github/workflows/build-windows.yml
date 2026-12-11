@@ -3,11 +3,18 @@ name: Build Windows installer
 # Builds the NSIS installer on GitHub's Windows runners, so nobody needs
 # Rust or the Visual Studio build tools locally. Download the .exe from the
 # run's "Artifacts" section.
+#
+# A tarkov.dev data snapshot is bundled so the app works on first launch even
+# when tarkov.dev is down. If the API is down at build time, the last good
+# snapshot is reused from the Actions cache. The daily schedule keeps that
+# cache fresh (and alive: GitHub drops caches unused for 7 days).
 on:
   workflow_dispatch:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '0 4 * * *'
 
 jobs:
   build:
@@ -19,6 +26,29 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Restore last good data snapshot
+        uses: actions/cache/restore@v4
+        with:
+          path: public/snapshot
+          key: snapshot-${{ github.run_id }}
+          restore-keys: snapshot-
+
+      - name: Fetch fresh data snapshot from tarkov.dev
+        id: snapshot
+        continue-on-error: true
+        run: node --experimental-strip-types scripts/fetch-snapshot.ts
+
+      - name: Save data snapshot
+        if: steps.snapshot.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: public/snapshot
+          key: snapshot-${{ github.run_id }}
+
+      - name: Show bundled snapshot
+        shell: bash
+        run: ls -la public/snapshot || echo "No snapshot available; the app will need tarkov.dev on first launch."
 
       - uses: dtolnay/rust-toolchain@stable
 

@@ -3,6 +3,7 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
@@ -45,7 +46,13 @@
     });
   });
 
-  const baseMarkers = $derived(gameMap ? mapMarkers(gameMap) : []);
+  // PMC spawn points are merged into named areas, same as the Raid Planner.
+  const baseMarkers = $derived.by(() => {
+    if (!gameMap) return [];
+    const all = mapMarkers(gameMap);
+    const areas = spawnAreaMarkers(spawnAreasFor(gameMap, config?.labels, all));
+    return [...all.filter((m) => m.layer !== 'spawn-pmc'), ...areas];
+  });
   const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet) : []);
   const markers = $derived([...baseMarkers, ...qMarkers]);
   const counts = $derived.by(() => {

@@ -8,7 +8,7 @@
   import { mapMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
-  import { spawnAreas } from '../lib/planner/spawns';
+  import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
@@ -54,7 +54,7 @@
 
   const baseMarkers = $derived(gameMap ? mapMarkers(gameMap) : []);
   // Individual PMC spawn points merged into named areas (see planner/spawns.ts).
-  const spawns = $derived(spawnAreas(baseMarkers.filter((m) => m.layer === 'spawn-pmc').map((m) => m.pos), config?.labels));
+  const spawns = $derived(gameMap ? spawnAreasFor(gameMap, config?.labels, baseMarkers) : []);
   const spawn = $derived(spawns.find((s) => s.id === spawnId) ?? null);
   const exits = $derived(gameMap ? pmcExits(gameMap) : []);
 
@@ -146,16 +146,7 @@
     return out;
   });
 
-  const spawnMarkers = $derived(
-    spawns.map((a): MarkerSpec => ({
-      id: a.id,
-      layer: 'spawn-pmc',
-      pos: a.pos,
-      title: a.name,
-      subtitle: `${a.points.length} spawn point${a.points.length === 1 ? '' : 's'} · click to start the route here`,
-      radius: 8,
-    })),
-  );
+  const spawnMarkers = $derived(spawnAreaMarkers(spawns, 'click to start the route here'));
   const markers = $derived([
     ...baseMarkers.filter((m) => m.layer !== 'spawn-pmc'),
     ...spawnMarkers,

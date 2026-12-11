@@ -8,6 +8,7 @@
   import type { GameMap } from '../api/types';
   import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
   import { configBounds, makeCrs, toLatLng } from './crs';
+  import { orderFloors } from './floors';
   import { layerById, type LayerId, type MapLine, type MarkerSpec } from './markers';
 
   interface Props {
@@ -37,7 +38,8 @@
   let floor = $state<string>('');
   let baseError = $state<string | null>(null);
 
-  const floors = $derived(config?.layers ?? []);
+  // Top floor first, Ground in its place, basements last (see floors.ts).
+  const floors = $derived(config?.layers?.length ? orderFloors(config.layers, (map.spawns ?? []).map((sp) => sp?.position).filter((p): p is NonNullable<typeof p> => !!p)) : []);
 
   onMount(() => {
     if (!config) return;
@@ -273,9 +275,8 @@
   {/if}
   {#if floors.length > 0}
     <div class="floors">
-      <button class:active={floor === ''} onclick={() => (floor = '')}>Ground</button>
-      {#each floors as f (f.name)}
-        <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.name}</button>
+      {#each floors as f, i (f.name + i)}
+        <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.label}</button>
       {/each}
     </div>
   {/if}

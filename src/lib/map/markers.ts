@@ -120,6 +120,18 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
       subtitle: [s.sides?.join('/'), s.categories?.join('/')].filter(Boolean).join(' · '),
     });
   });
+  // Some maps (seen on Ground Zero) tag their PMC spawns differently. If the
+  // strict rule found none, accept any non-boss, non-sniper spawn usable by PMCs.
+  if (!out.some((m) => m.layer === 'spawn-pmc')) {
+    (map.spawns ?? []).forEach((s, i) => {
+      if (!s?.position || has(s.categories, 'boss') || has(s.categories, 'sniper')) return;
+      if (!(has(s.sides, 'pmc') || has(s.sides, 'all') || has(s.categories, 'player'))) return;
+      const existing = out.findIndex((m) => m.id === `sp:${i}`);
+      const spec: MarkerSpec = { id: `sp:${i}`, layer: 'spawn-pmc', pos: s.position, title: s.zoneName ?? 'PMC spawn', subtitle: [s.sides?.join('/'), s.categories?.join('/')].filter(Boolean).join(' · ') };
+      if (existing >= 0) out[existing] = spec;
+      else out.push(spec);
+    });
+  }
   (map.locks ?? []).forEach((l, i) => {
     if (!l.position) return;
     out.push({

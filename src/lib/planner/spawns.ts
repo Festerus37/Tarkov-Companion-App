@@ -6,7 +6,8 @@
 // points that are close together into one area and name it after the nearest
 // label printed on the map.
 
-import type { Pos } from '../api/types';
+import type { GameMap, Pos } from '../api/types';
+import { mapMarkers, type MarkerSpec } from '../map/markers';
 import { dist } from './route';
 
 export interface SpawnArea {
@@ -75,5 +76,21 @@ export function spawnAreas(points: Pos[], labels: MapLabel[] = []): SpawnArea[] 
     name: a.name || `Spawn area ${i + 1}`,
     pos: a.pos,
     points: a.points,
+  }));
+}
+
+/** PMC spawn areas of a map, ready to draw (one marker per area, id = area id). */
+export function spawnAreasFor(map: GameMap, labels?: MapLabel[], base: MarkerSpec[] = mapMarkers(map)): SpawnArea[] {
+  return spawnAreas(base.filter((m) => m.layer === 'spawn-pmc').map((m) => m.pos), labels);
+}
+
+export function spawnAreaMarkers(areas: SpawnArea[], hint = ''): MarkerSpec[] {
+  return areas.map((a) => ({
+    id: a.id,
+    layer: 'spawn-pmc',
+    pos: a.pos,
+    title: a.name,
+    subtitle: `${a.points.length} spawn point${a.points.length === 1 ? '' : 's'}${hint ? ` · ${hint}` : ''}`,
+    radius: 8,
   }));
 }

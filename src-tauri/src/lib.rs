@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-const ALLOWED_HOSTS: &[&str] = &["api.tarkov.dev", "assets.tarkov.dev", "raw.githubusercontent.com"];
+const ALLOWED_HOSTS: &[&str] = &["json.tarkov.dev", "api.tarkov.dev", "assets.tarkov.dev", "raw.githubusercontent.com"];
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();

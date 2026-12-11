@@ -1,6 +1,6 @@
 import { cached } from './cache';
 import { httpText } from './http';
-import { fetchMaps, fetchTasks, MAP_CONFIG_URL } from './fetchers';
+import { fetchModeData, MAP_CONFIG_URL, type ModeData } from './fetchers';
 import type { GameData, GameMap, GameMode, Task } from './types';
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
@@ -31,19 +31,8 @@ async function loadSnapshot<T>(file: string): Promise<T | null> {
 }
 
 async function loadLive(mode: GameMode, force: boolean, onProgress?: (msg: string) => void): Promise<LoadResult> {
-  // Sequential on purpose: fewer parallel cache misses on tarkov.dev's side.
-  const maps = await cached<GameMap[]>(`maps:${mode}`, SIX_HOURS, () => {
-    onProgress?.('maps');
-    return fetchMaps(httpText, mode);
-  }, force);
-  const tasks = await cached<Task[]>(`tasks:${mode}`, SIX_HOURS, () =>
-    fetchTasks(httpText, mode, (n) => onProgress?.(`quests (${n})`)),
-  force);
-  return {
-    data: { maps: maps.value, tasks: tasks.value },
-    savedAt: Math.min(maps.savedAt, tasks.savedAt),
-    stale: maps.stale || tasks.stale,
-  };
+  const res = await cached<ModeData>(`data:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
+  return { data: res.value, savedAt: res.savedAt, stale: res.stale };
 }
 
 /**

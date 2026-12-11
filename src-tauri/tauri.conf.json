@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tarkov Companion",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "identifier": "app.tarkovcompanion.squad",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://api.tarkov.dev https://assets.tarkov.dev https://raw.githubusercontent.com ipc: http://ipc.localhost; img-src 'self' data: blob: https://assets.tarkov.dev; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' https://json.tarkov.dev https://api.tarkov.dev https://assets.tarkov.dev https://raw.githubusercontent.com ipc: http://ipc.localhost; img-src 'self' data: blob: https://assets.tarkov.dev; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {

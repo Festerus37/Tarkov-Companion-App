@@ -14,7 +14,7 @@
     if (s.length < 2 || !app.data) return [];
     const out: Hit[] = [];
     for (const m of app.data.maps) {
-      if (m.name.toLowerCase().includes(s)) out.push({ label: m.name, sub: 'Map', route: href('maps', m.normalizedName) });
+      if (m.name.toLowerCase().includes(s) && !m.normalizedName.endsWith('-tutorial')) out.push({ label: m.name, sub: 'Map', route: href('maps', m.normalizedName) });
     }
     for (const t of app.data.tasks) {
       if (t.name.toLowerCase().includes(s)) out.push({ label: t.name, sub: `Quest · ${t.trader.name}`, route: href('quests', t.id) });

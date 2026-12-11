@@ -28,6 +28,8 @@
 <Header />
 
 <main>
+  <!-- If a page crashes, show the error instead of silently doing nothing. -->
+  <svelte:boundary>
   {#if !app.data}
     <div class="loading">
       {#if app.error}
@@ -58,6 +60,13 @@
   {:else}
     <Home />
   {/if}
+  {#snippet failed(error, reset)}
+    <div class="loading">
+      <p>Something broke on this page: {error instanceof Error ? error.message : String(error)}</p>
+      <button onclick={() => { reset(); location.hash = '#/'; }}>Back to home</button>
+    </div>
+  {/snippet}
+  </svelte:boundary>
 </main>
 
 {#if app.data && app.stale}

@@ -139,7 +139,7 @@
             {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
               <div class="muted small">Quest item: {o.questItem.name}</div>
             {/if}
-            {#each objectiveItems(o) as item (item.id)}
+            {#each objectiveItems(o) as item, i (i)}
               <div class="item">
                 {#if item.iconLink}<img src={item.iconLink} alt="" width="28" height="28" loading="lazy" />{/if}
                 <span>{o.count && o.__typename === 'TaskObjectiveItem' ? `${o.count}× ` : ''}{item.name}</span>
@@ -173,7 +173,7 @@
     {#if prereqs.length}
       <h4>Requires</h4>
       <ul class="plain">
-        {#each prereqs as p (p.req.task!.id)}
+        {#each prereqs as p, i (i)}
           <li>
             <a href={href('quests', p.req.task!.id)}>{p.req.task!.name}</a>
             <span class="muted small">{p.req.status.join('/')}</span>

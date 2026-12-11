@@ -12,7 +12,7 @@
   const mapName = $derived(router.route.parts[1]);
   // Hide duplicate variants (night factory etc.) from the picker; they share a map image.
   const pickable = $derived(
-    (app.data?.maps ?? []).filter((m) => !/^(night-|infected-)|-21$|-dark$/.test(m.normalizedName)).sort((a, b) => a.name.localeCompare(b.name)),
+    (app.data?.maps ?? []).filter((m) => !/^(night-|infected-)|-21$|-dark$|-tutorial$/.test(m.normalizedName)).sort((a, b) => a.name.localeCompare(b.name)),
   );
   const gameMap = $derived(mapName ? app.mapsByName.get(mapName) : undefined);
   const config = $derived(gameMap ? findMapConfig(app.mapConfigs, gameMap.normalizedName) : undefined);
@@ -79,6 +79,20 @@
       route: currentRoute,
     });
   }
+  // The data lists some bosses several times (e.g. one entry per PMC raider
+  // group), so merge entries by name.
+  const bosses = $derived.by(() => {
+    const out = new Map<string, { name: string; chance: number; count: number }>();
+    for (const b of gameMap?.bosses ?? []) {
+      const name = b.boss.name;
+      const e = out.get(name);
+      if (e) {
+        e.count++;
+        e.chance = Math.max(e.chance, b.spawnChance);
+      } else out.set(name, { name, chance: b.spawnChance, count: 1 });
+    }
+    return [...out.values()];
+  });
   const selectedTask = $derived(selected?.taskId ? app.tasksById.get(selected.taskId) : undefined);
 </script>
 
@@ -175,8 +189,8 @@
       {#if gameMap.bosses?.length}
         <h4>Bosses</h4>
         <ul class="bosses">
-          {#each gameMap.bosses as b (b.boss.id)}
-            <li>{b.boss.name} <span class="muted">{Math.round(b.spawnChance * 100)}%</span></li>
+          {#each bosses as b (b.name)}
+            <li>{b.name}{b.count > 1 ? ` ×${b.count}` : ''} <span class="muted">{Math.round(b.chance * 100)}%</span></li>
           {/each}
         </ul>
       {/if}

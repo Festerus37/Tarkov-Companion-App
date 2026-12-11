@@ -8,6 +8,8 @@
   import { mapMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
+  import { spawnAreas } from '../lib/planner/spawns';
+  import ConfirmButton from '../lib/components/ConfirmButton.svelte';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
@@ -18,7 +20,7 @@
   const gameMap = $derived(mapName ? app.mapsByName.get(mapName) : undefined);
   const config = $derived(gameMap ? findMapConfig(app.mapConfigs, gameMap.normalizedName) : undefined);
   const pickable = $derived(
-    (app.data?.maps ?? []).filter((m) => !/^(night-|infected-)|-21$|-dark$/.test(m.normalizedName)).sort((a, b) => a.name.localeCompare(b.name)),
+    (app.data?.maps ?? []).filter((m) => !/^(night-|infected-)|-21$|-dark$|-tutorial$/.test(m.normalizedName)).sort((a, b) => a.name.localeCompare(b.name)),
   );
 
   // ---- URL state ----
@@ -51,7 +53,8 @@
   const input = $derived(gameMap ? buildPlannerInput(active, gameMap, app.objectiveSet) : null);
 
   const baseMarkers = $derived(gameMap ? mapMarkers(gameMap) : []);
-  const spawns = $derived(baseMarkers.filter((m) => m.layer === 'spawn-pmc'));
+  // Individual PMC spawn points merged into named areas (see planner/spawns.ts).
+  const spawns = $derived(spawnAreas(baseMarkers.filter((m) => m.layer === 'spawn-pmc').map((m) => m.pos), config?.labels));
   const spawn = $derived(spawns.find((s) => s.id === spawnId) ?? null);
   const exits = $derived(gameMap ? pmcExits(gameMap) : []);
 
@@ -143,8 +146,19 @@
     return out;
   });
 
+  const spawnMarkers = $derived(
+    spawns.map((a): MarkerSpec => ({
+      id: a.id,
+      layer: 'spawn-pmc',
+      pos: a.pos,
+      title: a.name,
+      subtitle: `${a.points.length} spawn point${a.points.length === 1 ? '' : 's'} · click to start the route here`,
+      radius: 8,
+    })),
+  );
   const markers = $derived([
-    ...baseMarkers.map((m) => (m.layer === 'spawn-pmc' ? { ...m, subtitle: 'Click to start the route here' } : m)),
+    ...baseMarkers.filter((m) => m.layer !== 'spawn-pmc'),
+    ...spawnMarkers,
     ...cartMarkers,
     ...routeMarkers,
   ]);
@@ -171,8 +185,39 @@
   }
   const selectedId = $derived(selectedStop !== null ? `stop:${selectedStop}` : (spawnId ?? null));
 
-  function spawnLabel(m: MarkerSpec, i: number) {
-    return m.title && m.title !== 'PMC spawns' ? `${i + 1}. ${m.title}` : `Spawn ${i + 1}`;
+
+  // ---- ticking objectives off during the raid ----
+  // Ticks are real quest progress (same as the Quests page). The history makes
+  // them undoable, and "Done on this map" lets you bring any of them back.
+  let history = $state<string[]>([]);
+  $effect(() => {
+    void mapName;
+    history = [];
+  });
+  function tick(objectiveId: string) {
+    if (!app.objectiveSet.has(objectiveId)) app.toggleObjective(objectiveId);
+    history = [...history, objectiveId];
+  }
+  function untick(objectiveId: string) {
+    if (app.objectiveSet.has(objectiveId)) app.toggleObjective(objectiveId);
+    history = history.filter((id) => id !== objectiveId);
+  }
+  function undo() {
+    const last = history[history.length - 1];
+    if (last) untick(last);
+  }
+  // Objectives of this raid's quests that are already ticked on this map.
+  const doneHere = $derived.by(() => {
+    if (!gameMap) return [];
+    const all = buildPlannerInput(active, gameMap, new Set());
+    return [
+      ...all.groups.map((g) => ({ objectiveId: g.objectiveId, taskId: g.taskId, title: g.title, description: g.description })),
+      ...all.anywhere.map((a) => ({ objectiveId: a.objective.id, taskId: a.task.id, title: a.task.name, description: a.objective.description })),
+    ].filter((o) => app.objectiveSet.has(o.objectiveId));
+  });
+  function resetAll() {
+    for (const o of doneHere) untick(o.objectiveId);
+    history = [];
   }
   const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 
@@ -242,14 +287,14 @@
       <h4>2. Spawn</h4>
       <select value={spawnId ?? ''} onchange={(e) => setQuery({ spawn: e.currentTarget.value || null })}>
         <option value="">Not picked yet (route starts at first objective)</option>
-        {#each spawns as s, i (s.id)}<option value={s.id}>{spawnLabel(s, i)}</option>{/each}
+        {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
       </select>
       <p class="muted small">Or click a blue spawn dot on the map once you load in.</p>
 
       <h4>3. Exfil</h4>
       <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
         <option value="auto">Auto ({requiredExit ? 'quest needs ' + requiredExit.exit.name : 'shortest route'})</option>
-        {#each exits as e (e.id)}<option value={e.id}>{e.name}</option>{/each}
+        {#each exits as e, i (e.id + i)}<option value={e.id}>{e.name}</option>{/each}
       </select>
       <p class="muted small">Extract conditions (paid, power, co-op) aren't checked. Make sure yours is open.</p>
 
@@ -266,23 +311,31 @@
         {/if}
       </div>
 
-      <h4>Route</h4>
+      <div class="route-head">
+        <h4>Route</h4>
+        <div class="row">
+          <button class="mini" disabled={history.length === 0} onclick={undo} title="Bring back the last objective you ticked">↶ Undo</button>
+          {#if doneHere.length > 0}
+            <ConfirmButton label="Reset route" confirmLabel="Untick {doneHere.length}?" onconfirm={resetAll} />
+          {/if}
+        </div>
+      </div>
       {#if plan}
         <p class="summary">
           {clusters.length} stop{clusters.length === 1 ? '' : 's'}{plan.total ? ` · ~${fmt(plan.total)} straight-line` : ''}
         </p>
         <ol class="route">
           {#if spawn}
-            <li class="ends"><span class="num spawn">S</span> Spawn: {spawn.title}</li>
+            <li class="ends"><span class="num spawn">S</span> Spawn: {spawn.name}</li>
           {/if}
           {#each clusters as cl, i (i)}
             <li id="stop-{i}" class:sel={selectedStop === i}>
               <button class="num" onclick={() => focusStop(i)} title="Show on map">{i + 1}</button>
               <div class="stop">
-                {#each cl as s (s.group.id)}
+                {#each cl as s, j (s.group.id + j)}
                   <div class="obj">
                     <label class="check" title="Mark objective done (removes it from the route)">
-                      <input type="checkbox" checked={false} onchange={() => app.toggleObjective(s.group.objectiveId)} />
+                      <input type="checkbox" checked={false} onchange={() => tick(s.group.objectiveId)} />
                       <span>
                         <a href={href('quests', s.group.taskId)}>{s.group.title}</a>
                         {#if s.group.optional}<span class="tag">optional</span>{/if}
@@ -308,15 +361,31 @@
         <h4>Anywhere on {gameMap.name}</h4>
         <p class="muted small">No fixed spot, do these along the way.</p>
         <ul class="plain">
-          {#each input.anywhere as a (a.objective.id)}
+          {#each input.anywhere as a, i (a.objective.id + i)}
             <li>
               <label class="check">
-                <input type="checkbox" checked={false} onchange={() => app.toggleObjective(a.objective.id)} />
+                <input type="checkbox" checked={false} onchange={() => tick(a.objective.id)} />
                 <span><a href={href('quests', a.task.id)}>{a.task.name}</a><br /><span class="muted small">{a.objective.description}</span></span>
               </label>
             </li>
           {/each}
         </ul>
+      {/if}
+
+      {#if doneHere.length > 0}
+        <details class="done">
+          <summary>Done on this map ({doneHere.length})</summary>
+          <ul class="plain">
+            {#each doneHere as o, i (o.objectiveId + i)}
+              <li>
+                <label class="check" title="Untick to put it back on the route">
+                  <input type="checkbox" checked={true} onchange={() => untick(o.objectiveId)} />
+                  <span><span class="struck">{o.title}</span><br /><span class="muted small">{o.description}</span></span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+        </details>
       {/if}
 
       <p class="muted small foot">Lines are straight and ignore walls, floors and locked doors. Treat the order as a suggestion.</p>
@@ -456,6 +525,31 @@
     list-style: none;
     padding: 0;
     margin: 0;
+  }
+  .route-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .route-head .row {
+    display: flex;
+    gap: 4px;
+  }
+  .route-head :global(button) {
+    font-size: 0.78rem;
+    padding: 2px 8px;
+  }
+  .done {
+    margin-top: 12px;
+  }
+  .done summary {
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .struck {
+    text-decoration: line-through;
+    color: var(--muted);
   }
   .foot {
     margin-top: 16px;

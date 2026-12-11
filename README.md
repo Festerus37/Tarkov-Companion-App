@@ -20,7 +20,9 @@ maps. Nothing here reads game memory or network traffic.
 - **Progress**: mark quests and individual objectives done, track quests,
   set level and faction, manual "reset progress" and "prestige +1".
 - **Offline**: game data is cached locally and refreshed every 6 hours; if the
-  API is down the last copy is used.
+  API is down the last copy is used. The installer also bundles a data snapshot
+  (`scripts/fetch-snapshot.ts`, run by CI) so a fresh install works even while
+  tarkov.dev is down.
 
 Not built yet: Raid Planner routing, squad sync, log reader, Loot, Hideout,
 Enemies. The code is laid out so they slot in (see "Layout").

@@ -37,9 +37,9 @@ const CARDS: Record<string, LocationCard> = {
   woods: local('woods', 'Normal', 25, '10-14'),
   terminal: local('terminal', 'Insane', 45, '1-5'),
   'the-labyrinth': { picture: `${WIKI}/a/a3/The_Labyrinth_Showcase_1.png/revision/latest/scale-to-width-down/640`, fromWiki: true },
-  icebreaker: { picture: `${WIKI}/1/10/Icebreaker_Showcase_1.png/revision/latest/scale-to-width-down/640`, fromWiki: true },
+  icebreaker: { picture: '/maps/icebreaker.jpg' },
 };
 
 export const locationCard = (normalizedName: string): LocationCard => CARDS[normalizedName] ?? {};
-export const PICTURE_CREDIT = 'Labyrinth and Icebreaker pictures: Escape from Tarkov Wiki (CC BY-SA)';
+export const PICTURE_CREDIT = 'Labyrinth picture: Escape from Tarkov Wiki (CC BY-SA)';
 export const PICTURE_CREDIT_LINK = 'https://escapefromtarkov.fandom.com/wiki/Map_of_Tarkov';

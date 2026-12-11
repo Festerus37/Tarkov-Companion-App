@@ -2,7 +2,8 @@
   // Big picture cards for choosing a location, 4 per row, styled after the
   // in-game raid screen: location shot, name, then raid time and players.
   import type { GameMap } from '../api/types';
-  import { mapPicture, PICTURE_CREDIT, PICTURE_CREDIT_LINK } from '../map/pictures';
+  import { locationCard, PICTURE_CREDIT, PICTURE_CREDIT_LINK } from '../map/pictures';
+  import { app } from '../stores/app.svelte';
 
   interface Props {
     maps: GameMap[];
@@ -18,7 +19,10 @@
 
 <div class="grid">
   {#each maps as m (m.id)}
-    {@const src = mapPicture(m.normalizedName)}
+    {@const card = locationCard(m.normalizedName)}
+    {@const src = card.picture}
+    {@const minutes = app.mode === 'pve' ? (card.pveMinutes ?? m.raidDuration) : m.raidDuration}
+    {@const players = app.mode === 'pve' ? (card.pvePlayers ?? m.players) : m.players}
     <a class="card" class:dim={dim?.(m)} href={href(m)}>
       <div class="pic">
         {#if src && !broken[m.id]}
@@ -27,8 +31,9 @@
         <h3>{m.name}</h3>
       </div>
       <div class="stats">
-        {#if m.raidDuration}<span title="Raid time">⏱ {m.raidDuration} min</span>{/if}
-        {#if m.players}<span title="Players">👥 {m.players}</span>{/if}
+        {#if minutes}<span title="Raid time">⏱ {minutes} min</span>{/if}
+        {#if card.difficulty}<span title="Difficulty" class="diff {card.difficulty.toLowerCase()}">{card.difficulty}</span>{/if}
+        {#if players}<span title="Players">👥 {players}</span>{/if}
       </div>
       {#if note}<div class="note">{note(m)}</div>{/if}
     </a>
@@ -102,6 +107,20 @@
     padding: 8px 12px 0;
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .diff {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .diff.breeze,
+  .diff.normal {
+    color: var(--good);
+  }
+  .diff.hard {
+    color: var(--warn);
+  }
+  .diff.insane {
+    color: var(--bad);
   }
   .note {
     padding: 4px 12px 10px;

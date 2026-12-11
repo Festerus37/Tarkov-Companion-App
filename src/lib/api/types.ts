@@ -1,5 +1,5 @@
-// Shapes of the data we pull from the tarkov.dev GraphQL API.
-// Only the fields we query are typed. See src/lib/api/queries.ts.
+// App-side shapes of tarkov.dev data (originally the GraphQL shapes; the JSON
+// API is converted into these in fetchers.ts).
 
 export type GameMode = 'regular' | 'pve';
 
@@ -75,6 +75,8 @@ export interface Task {
   factionName: string | null;
   taskRequirements: { task: { id: string; name: string } | null; status: string[] }[];
   objectives: Objective[];
+  /** Keys the quest needs, per map. */
+  neededKeys?: { keys: ItemRef[]; map: MapRef | null }[];
 }
 
 export interface Extract {

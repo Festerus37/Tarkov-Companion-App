@@ -2,38 +2,38 @@
 // Takes the HTTP function as a parameter so it runs in the webview (through
 // Rust) and in plain Node (CI snapshot job) alike. Keep imports .ts-suffixed
 // and type-only so Node can run it with --experimental-strip-types.
+//
+// Source: tarkov.dev's static JSON API (https://json.tarkov.dev/endpoints),
+// the same data their website runs on. We used their GraphQL API first, but it
+// has had multi-day outages ("GraphQL server unavailable"), while the JSON
+// files kept working.
+//
+// JSON format notes:
+// - Collections are objects keyed by id; references are plain id strings.
+// - Text fields hold translation keys; English text lives in separate
+//   `<endpoint>_en` files: {"data": {"<key>": "<text>"}}.
+// - PVP is /regular/..., PVE is /pve/... with the same schema.
+// We resolve all of that here into the shapes in types.ts.
 
-import { LOOSE_LOOT_QUERY, MAP_EXTRAS_QUERY, MAPS_QUERY, TASKS_QUERY, withArgs } from './queries.ts';
-import type { GameMap, GameMode, Pos, Task } from './types.ts';
+import type { Boss, Extract, GameMap, GameMode, ItemRef, Lock, LootContainerPos, MapRef, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
 
 export type HttpText = (url: string, body?: string) => Promise<string>;
 
-export const API = 'https://api.tarkov.dev/graphql';
+export const JSON_BASE = 'https://json.tarkov.dev';
 // Map rendering config (SVG paths, coordinate transforms, floors) lives in the
-// tarkov.dev website repo, not in the API.
+// tarkov.dev website repo, not in the data API.
 export const MAP_CONFIG_URL =
   'https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const transient = (msg: string) => /HTTP (408|425|429|5\d\d)|timed? ?out|timeout|connect/i.test(msg);
 
-/** Server-side hiccups worth retrying (tarkov.dev origin busy or timed out). */
-const transient = (msg: string) => /HTTP (422|429|5\d\d)|unavailable|timed? ?out|timeout/i.test(msg);
-
-async function gql<T>(http: HttpText, query: string): Promise<T> {
+async function getJson<T>(http: HttpText, path: string): Promise<T> {
   let lastErr: unknown;
   for (const wait of [0, 2000, 6000]) {
     if (wait) await sleep(wait);
     try {
-      const text = await http(API, JSON.stringify({ query }));
-      const body = JSON.parse(text) as { data?: T; errors?: ({ message: string } | string)[] };
-      // tarkov.dev often returns partial data with a few errors (e.g. one broken
-      // objective). Keep the data when we have it and only log the errors.
-      if (body.errors?.length) console.warn('tarkov.dev GraphQL errors', body.errors);
-      if (!body.data) {
-        const first = body.errors?.[0];
-        throw new Error(typeof first === 'string' ? first : (first?.message ?? 'Empty response from tarkov.dev'));
-      }
-      return body.data;
+      return JSON.parse(await http(`${JSON_BASE}${path}`)) as T;
     } catch (e) {
       lastErr = e;
       if (!transient(e instanceof Error ? e.message : String(e))) break;
@@ -42,63 +42,240 @@ async function gql<T>(http: HttpText, query: string): Promise<T> {
   throw lastErr;
 }
 
-/** Fetch a list query page by page until a short page comes back. */
-async function paged<T>(
-  http: HttpText,
-  query: string,
-  field: string,
-  mode: GameMode,
-  pageSize: number,
-  onProgress?: (n: number) => void,
-): Promise<T[]> {
-  const out: T[] = [];
-  for (let offset = 0; ; offset += pageSize) {
-    const data = await gql<Record<string, T[]>>(http, withArgs(query, mode, pageSize, offset));
-    const page = (data[field] ?? []).filter(Boolean);
-    out.push(...page);
-    onProgress?.(out.length);
-    if (page.length < pageSize) return out;
-  }
+type Dict = Record<string, string>;
+type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+interface Ctx {
+  tasksEn: Dict;
+  mapsEn: Dict;
+  itemsEn: Dict;
+  tradersEn: Dict;
+  maps: Record<string, Raw>;
+  traders: Record<string, Raw>;
+  questItems: Record<string, Raw>;
 }
 
-export async function fetchMaps(http: HttpText, mode: GameMode): Promise<GameMap[]> {
-  const maps = await paged<GameMap>(http, MAPS_QUERY, 'maps', mode, 4);
-  try {
-    const extras = await paged<Pick<GameMap, 'id' | 'locks' | 'lootContainers'>>(http, MAP_EXTRAS_QUERY, 'maps', mode, 2);
-    const byId = new Map(extras.map((e) => [e.id, e]));
-    for (const m of maps) {
-      const e = byId.get(m.id);
-      m.locks = e?.locks ?? [];
-      m.lootContainers = e?.lootContainers ?? [];
-    }
-  } catch (e) {
-    // Doors and containers are nice-to-have; the maps still work without them.
-    console.warn('map extras failed', e);
-    for (const m of maps) {
-      m.locks = [];
-      m.lootContainers = [];
-    }
-  }
-  return maps;
+const tr = (d: Dict, key: unknown): string => (typeof key === 'string' ? (d[key] ?? key) : '');
+const asArray = <T>(v: Record<string, T> | T[] | null | undefined): T[] => (Array.isArray(v) ? v : Object.values(v ?? {}));
+
+function mapRef(c: Ctx, id: unknown): MapRef | null {
+  if (typeof id !== 'string') return null;
+  const m = c.maps[id];
+  return { id, name: m ? tr(c.mapsEn, m.name) : id, normalizedName: m?.normalizedName ?? id };
 }
 
-export function fetchTasks(http: HttpText, mode: GameMode, onProgress?: (n: number) => void): Promise<Task[]> {
-  return paged<Task>(http, TASKS_QUERY, 'tasks', mode, 60, onProgress);
+function itemRef(c: Ctx, id: unknown): ItemRef | null {
+  if (typeof id !== 'string') return null;
+  const q = c.questItems[id];
+  if (q) {
+    return { id, name: tr(c.tasksEn, q.name), shortName: tr(c.tasksEn, q.shortName), iconLink: q.iconLink };
+  }
+  return {
+    id,
+    name: c.itemsEn[`${id} Name`] ?? id,
+    shortName: c.itemsEn[`${id} ShortName`],
+    iconLink: `https://assets.tarkov.dev/${id}-icon.webp`,
+  };
+}
+
+const items = (c: Ctx, ids: unknown): ItemRef[] =>
+  (Array.isArray(ids) ? ids : []).map((id) => itemRef(c, id)).filter((x): x is ItemRef => !!x);
+
+function zones(c: Ctx, raw: unknown): Zone[] {
+  return (Array.isArray(raw) ? raw : []).map((z: Raw) => ({
+    id: z.id,
+    map: mapRef(c, z.map),
+    position: z.position ?? null,
+    outline: z.outline ?? null,
+    top: z.top ?? null,
+    bottom: z.bottom ?? null,
+  }));
+}
+
+const TYPENAME: Record<string, string> = {
+  giveItem: 'TaskObjectiveItem',
+  findItem: 'TaskObjectiveItem',
+  plantItem: 'TaskObjectiveItem',
+  sellItem: 'TaskObjectiveItem',
+  findQuestItem: 'TaskObjectiveQuestItem',
+  giveQuestItem: 'TaskObjectiveQuestItem',
+  plantQuestItem: 'TaskObjectiveQuestItem',
+  mark: 'TaskObjectiveMark',
+  shoot: 'TaskObjectiveShoot',
+  extract: 'TaskObjectiveExtract',
+  useItem: 'TaskObjectiveUseItem',
+  playerLevel: 'TaskObjectivePlayerLevel',
+};
+
+function objective(c: Ctx, o: Raw): Objective {
+  const keys = Array.isArray(o.requiredKeys)
+    ? o.requiredKeys.map((alt: unknown) => items(c, Array.isArray(alt) ? alt : [alt]))
+    : undefined;
+  return {
+    __typename: TYPENAME[o.type] ?? 'TaskObjectiveBasic',
+    id: o.id,
+    type: o.type,
+    description: tr(c.tasksEn, o.description),
+    optional: !!o.optional,
+    maps: (o.maps ?? []).map((m: string) => mapRef(c, m)).filter(Boolean),
+    zones: zones(c, o.zones),
+    requiredKeys: keys,
+    items: o.items ? items(c, o.items) : undefined,
+    count: o.count,
+    foundInRaid: o.foundInRaid,
+    questItem: itemRef(c, o.questItem) ?? undefined,
+    possibleLocations: Array.isArray(o.possibleLocations)
+      ? o.possibleLocations.map((l: Raw) => ({ map: mapRef(c, l.map), positions: l.positions ?? [] }))
+      : null,
+    markerItem: itemRef(c, o.markerItem) ?? undefined,
+    targetNames: Array.isArray(o.targetNames) ? o.targetNames.map((t: string) => tr(c.tasksEn, t)) : undefined,
+    zoneNames: o.zoneNames,
+    exitName: o.exitName ? tr(c.tasksEn, o.exitName) : null,
+    useAny: o.useAny ? items(c, o.useAny) : undefined,
+    playerLevel: o.playerLevel,
+  };
+}
+
+function task(c: Ctx, t: Raw, names: Map<string, string>): Task {
+  const trader = c.traders[t.trader];
+  return {
+    id: t.id,
+    name: tr(c.tasksEn, t.name),
+    normalizedName: t.normalizedName,
+    trader: {
+      id: t.trader,
+      name: c.tradersEn[`${t.trader} Nickname`] ?? trader?.normalizedName ?? '?',
+      normalizedName: trader?.normalizedName ?? '',
+      imageLink: trader?.imageLink,
+    },
+    map: mapRef(c, t.map),
+    experience: t.experience ?? 0,
+    wikiLink: t.wikiLink ?? null,
+    taskImageLink: t.taskImageLink ?? null,
+    minPlayerLevel: t.minPlayerLevel ?? null,
+    kappaRequired: t.kappaRequired ?? null,
+    lightkeeperRequired: t.lightkeeperRequired ?? null,
+    factionName: t.factionName ?? null,
+    taskRequirements: (t.taskRequirements ?? []).map((r: Raw) => ({
+      task: r.task ? { id: r.task, name: names.get(r.task) ?? r.task } : null,
+      status: r.status ?? [],
+    })),
+    objectives: (t.objectives ?? []).map((o: Raw) => objective(c, o)),
+    neededKeys: Array.isArray(t.neededKeys)
+      ? t.neededKeys.map((k: Raw) => ({ keys: items(c, k.keys), map: mapRef(c, k.map) }))
+      : [],
+  };
+}
+
+function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<string, Raw>): GameMap {
+  const pos = (p: unknown) => (p ?? null) as Pos | null;
+  return {
+    id: m.id,
+    name: tr(c.mapsEn, m.name),
+    normalizedName: m.normalizedName,
+    description: m.description ? tr(c.mapsEn, m.description) : null,
+    wiki: m.wiki ?? null,
+    raidDuration: m.raidDuration ?? null,
+    players: m.players ?? null,
+    enemies: m.enemies ?? null,
+    bosses: (m.bosses ?? []).map((b: Raw): Boss => {
+      const mob = mobs[b.mob];
+      return {
+        boss: { id: b.mob, name: mob ? tr(c.mapsEn, mob.name) : b.mob, normalizedName: mob?.normalizedName ?? b.mob, imagePortraitLink: mob?.imagePortraitLink },
+        spawnChance: b.spawnChance ?? 0,
+        spawnLocations: (b.spawnLocations ?? []).map((l: Raw) => ({ spawnKey: l.spawnKey, name: l.name, chance: l.chance })),
+      };
+    }),
+    spawns: (m.spawns ?? []) as Spawn[],
+    extracts: (m.extracts ?? []).map((e: Raw): Extract => ({
+      id: e.id,
+      name: tr(c.mapsEn, e.name),
+      faction: e.faction ?? null,
+      position: pos(e.position),
+      outline: e.outline ?? null,
+      top: e.top ?? null,
+      bottom: e.bottom ?? null,
+    })),
+    transits: (m.transits ?? []).map((t: Raw): Transit => ({
+      id: t.id,
+      description: t.description ? tr(c.mapsEn, t.description) : null,
+      conditions: t.conditions ? tr(c.mapsEn, t.conditions) : null,
+      map: mapRef(c, t.map),
+      position: pos(t.position),
+    })),
+    locks: (m.locks ?? []).map((l: Raw): Lock => ({
+      lockType: l.lockType ?? null,
+      needsPower: l.needsPower ?? null,
+      key: itemRef(c, l.key),
+      position: pos(l.position),
+    })),
+    lootContainers: (m.lootContainers ?? []).map((lc: Raw): LootContainerPos => {
+      const def = containers[lc.lootContainer];
+      return {
+        lootContainer: def ? { id: def.id, name: tr(c.mapsEn, def.name), normalizedName: def.normalizedName } : null,
+        position: pos(lc.position),
+      };
+    }),
+  };
+}
+
+export interface ModeData {
+  maps: GameMap[];
+  tasks: Task[];
+}
+
+/** Everything the app needs for one game mode. */
+export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?: (msg: string) => void): Promise<ModeData> {
+  const get = <T>(file: string) => getJson<T>(http, `/${mode}/${file}`);
+  onProgress?.('maps');
+  const [mapsRaw, mapsEn] = await Promise.all([get<Raw>('maps'), get<{ data: Dict }>('maps_en')]);
+  onProgress?.('quests');
+  const [tasksRaw, tasksEn] = await Promise.all([get<Raw>('tasks'), get<{ data: Dict }>('tasks_en')]);
+  onProgress?.('traders and item names');
+  const [tradersRaw, tradersEn, itemsEn] = await Promise.all([
+    get<Raw>('traders'),
+    get<{ data: Dict }>('traders_en'),
+    get<{ data: Dict }>('items_en'),
+  ]);
+
+  const c: Ctx = {
+    tasksEn: tasksEn.data ?? {},
+    mapsEn: mapsEn.data ?? {},
+    itemsEn: itemsEn.data ?? {},
+    tradersEn: tradersEn.data ?? {},
+    maps: mapsRaw.data?.maps ?? {},
+    // traders: data is {id: trader} directly, or under data.traders.
+    traders: tradersRaw.data?.traders ?? tradersRaw.data ?? {},
+    questItems: tasksRaw.data?.questItems ?? {},
+  };
+
+  const rawTasks = asArray<Raw>(tasksRaw.data?.tasks);
+  const names = new Map(rawTasks.map((t) => [t.id as string, tr(c.tasksEn, t.name)]));
+  const tasks = rawTasks.map((t) => task(c, t, names));
+  const maps = asArray<Raw>(c.maps).map((m) => gameMap(c, m, mapsRaw.data?.mobs ?? {}, mapsRaw.data?.lootContainers ?? {}));
+  if (!tasks.length || !maps.length) throw new Error(`tarkov.dev returned no ${tasks.length ? 'maps' : 'quests'} for ${mode}`);
+  return { maps, tasks };
 }
 
 /** Per map id: loose loot spawn points, each with the item ids that can appear there. */
 export type LooseLoot = Record<string, { items: string[]; pos: Pos }[]>;
 
-/** Big, so only fetched on demand (Raid Planner cart markers), one map per page. */
+/**
+ * Loose loot spawns (Raid Planner cart markers). They ride along in the maps
+ * file, but are big, so the main load drops them and this fetches them only
+ * when asked, keeping just item ids and positions.
+ */
 export async function fetchLooseLoot(http: HttpText, mode: GameMode): Promise<LooseLoot> {
-  type Raw = { id: string; lootLoose: { items: { id: string }[] | null; position: Pos | null }[] | null };
-  const maps = await paged<Raw>(http, LOOSE_LOOT_QUERY, 'maps', mode, 1);
+  const raw = await getJson<Raw>(http, `/${mode}/maps`);
   const out: LooseLoot = {};
-  for (const m of maps) {
-    // Keep only what we need: the raw response repeats full item objects.
-    out[m.id] = (m.lootLoose ?? [])
-      .filter((l) => l.position && l.items?.length)
-      .map((l) => ({ items: l.items!.map((i) => i.id), pos: l.position! }));
+  for (const m of asArray<Raw>(raw.data?.maps)) {
+    const spots = Array.isArray(m.lootLoose) ? m.lootLoose : [];
+    out[m.id] = spots
+      .map((l: Raw) => ({
+        items: (Array.isArray(l.items) ? l.items : []).map((i: unknown) => (typeof i === 'string' ? i : (i as Raw)?.id)).filter(Boolean),
+        pos: l.position as Pos,
+      }))
+      .filter((l: { items: string[]; pos: Pos | undefined }) => l.pos && l.items.length);
   }
   return out;
 }

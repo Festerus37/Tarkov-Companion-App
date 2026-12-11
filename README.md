@@ -3,7 +3,7 @@
 Private Escape from Tarkov quest and raid companion for our squad. Windows
 desktop app (Tauri), lightweight enough for a weak PC.
 
-Data comes from the [tarkov.dev](https://tarkov.dev) API and their open SVG
+Data comes from the [tarkov.dev](https://tarkov.dev) static JSON API (json.tarkov.dev) and their open SVG
 maps. Nothing here reads game memory or network traffic.
 
 ## What works (v0.1)

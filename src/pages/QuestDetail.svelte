@@ -55,6 +55,7 @@
   const keys = $derived.by(() => {
     const out = new Map<string, ItemRef>();
     for (const o of task.objectives) for (const alt of o?.requiredKeys ?? []) for (const k of alt ?? []) out.set(k.id, k);
+    for (const nk of task.neededKeys ?? []) for (const k of nk.keys) out.set(k.id, k);
     return [...out.values()];
   });
 

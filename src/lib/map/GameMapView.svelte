@@ -8,7 +8,7 @@
   import type { GameMap } from '../api/types';
   import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
   import { configBounds, makeCrs, toLatLng } from './crs';
-  import { orderFloors } from './floors';
+  import { floorOfPos, orderFloors } from './floors';
   import { layerById, type LayerId, type MapLine, type MarkerSpec } from './markers';
 
   interface Props {
@@ -23,23 +23,27 @@
     onMarkerClick?: (m: MarkerSpec) => void;
     /** Polylines drawn under the markers (Raid Planner route). */
     lines?: MapLine[];
+    /** Fade markers that are on a different floor than the one picked (Maps page). */
+    fadeOtherFloors?: boolean;
   }
 
-  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [] }: Props = $props();
+  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [], fadeOtherFloors = false }: Props = $props();
   let lineGroup: L.LayerGroup | null = null;
   let routeRenderer: L.Renderer | null = null;
 
   let el: HTMLDivElement;
   let lmap: L.Map | null = null;
   let svgEl: SVGSVGElement | null = null;
-  let floorTiles: L.TileLayer | null = null;
+  let floorTiles: L.TileLayer[] = [];
+  let baseTiles: L.TileLayer | null = null;
+  const outlineById = new Map<string, L.Polygon>();
   const groups = new Map<LayerId, L.FeatureGroup>();
   const byId = new Map<string, L.Layer>();
   let floor = $state<string>('');
   let baseError = $state<string | null>(null);
 
   // Top floor first, Ground in its place, basements last (see floors.ts).
-  const floors = $derived(config?.layers?.length ? orderFloors(config.layers, config.heightRange) : []);
+  const floors = $derived(config?.layers?.length ? orderFloors(config.layers, config.heightRange, config.groundLabel) : []);
 
   onMount(() => {
     if (!config) return;
@@ -86,13 +90,14 @@
         L.svgOverlay(svgEl, bounds, { interactive: false, className: 'map-base', pane: 'base' }).addTo(lmap);
         applySvgFloor();
       } else if (config.tilePath) {
-        L.tileLayer(config.tilePath, {
+        baseTiles = L.tileLayer(config.tilePath, {
           tileSize: config.tileSize ?? 256,
           bounds,
           maxNativeZoom: config.maxZoom,
           minNativeZoom: config.minZoom,
           noWrap: true,
         }).addTo(lmap).bringToBack();
+        applyTileFloor();
       } else {
         baseError = 'No map image available for this map yet.';
       }
@@ -115,18 +120,24 @@
 
   function applyTileFloor() {
     if (!lmap || !config) return;
-    floorTiles?.remove();
-    floorTiles = null;
+    for (const t of floorTiles) t.remove();
+    floorTiles = [];
     const layer = config.layers?.find((l) => l.name === floor);
-    if (layer?.tilePath && !config.svgPath) {
-      floorTiles = L.tileLayer(layer.tilePath, {
-        tileSize: config.tileSize ?? 256,
-        bounds: configBounds(config),
-        maxNativeZoom: config.maxZoom,
-        minNativeZoom: config.minZoom,
-        noWrap: true,
-      }).addTo(lmap);
+    const paths = layer?.tilePaths ?? (layer?.tilePath ? [layer.tilePath] : []);
+    if (paths.length && !config.svgPath) {
+      floorTiles = paths.map((p) =>
+        L.tileLayer(p, {
+          tileSize: config!.tileSize ?? 256,
+          bounds: configBounds(config!),
+          maxNativeZoom: config!.maxZoom,
+          minNativeZoom: config!.minZoom,
+          noWrap: true,
+        }).addTo(lmap!),
+      );
     }
+    // Like tarkov.dev: the base level fades behind a picked floor. Icebreaker's
+    // decks are complete images, so there the base is hidden entirely.
+    baseTiles?.setOpacity(floorTiles.length ? (config.hideBaseOnFloor ? 0 : 0.3) : 1);
   }
 
   $effect(() => {
@@ -156,6 +167,7 @@
     for (const g of groups.values()) g.remove();
     groups.clear();
     byId.clear();
+    outlineById.clear();
     for (const m of markers) {
       const def = layerById[m.layer];
       const color = m.color ?? def.color;
@@ -165,12 +177,13 @@
         groups.set(m.layer, group);
       }
       if (m.outline && m.outline.length > 2) {
-        L.polygon(m.outline.map(toLatLng), {
+        const poly = L.polygon(m.outline.map(toLatLng), {
           color,
           weight: 1.5,
           fillOpacity: 0.12,
           interactive: false,
         }).addTo(group);
+        outlineById.set(m.id, poly);
       }
       let layer: L.Layer;
       if (m.badge) {
@@ -200,7 +213,33 @@
       byId.set(m.id, layer);
     }
     untrack(applyVisibility);
+    untrack(applyFloorFade);
   }
+
+  // ---- fade markers on other floors ----
+  const floorById = $derived.by(() => {
+    const out = new Map<string, string>();
+    const layers = config?.layers ?? [];
+    if (!fadeOtherFloors || !layers.length) return out;
+    for (const m of markers) out.set(m.id, floorOfPos(m.pos, layers));
+    return out;
+  });
+
+  function applyFloorFade() {
+    for (const [id, layer] of byId) {
+      const on = !fadeOtherFloors || (floorById.get(id) ?? '') === floor;
+      const o = on ? 1 : 0.22;
+      if (layer instanceof L.CircleMarker) layer.setStyle({ opacity: o, fillOpacity: on ? 0.95 : 0.2 });
+      else if (layer instanceof L.Marker) layer.setOpacity(o);
+      outlineById.get(id)?.setStyle({ opacity: o, fillOpacity: on ? 0.12 : 0.03 });
+    }
+  }
+
+  $effect(() => {
+    void floor;
+    void floorById;
+    applyFloorFade();
+  });
 
   function applyVisibility() {
     if (!lmap) return;

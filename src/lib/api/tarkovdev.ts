@@ -1,4 +1,5 @@
 import { cached } from './cache';
+import { applyMapFixes } from '../map/fixes';
 import { httpText } from './http';
 import { fetchLooseLoot, fetchModeData, MAP_CONFIG_URL, type LooseLoot, type ModeData } from './fetchers';
 import type { GameData, GameMap, GameMode, Task } from './types';
@@ -58,6 +59,8 @@ export interface MapLayerConfig {
   name: string;
   svgLayer?: string;
   tilePath?: string;
+  /** Local fix: several tile sets drawn together for one floor (see map/fixes.ts). */
+  tilePaths?: string[];
   show?: boolean;
   extents?: { height: [number, number]; bounds?: [[number, number], [number, number], string][] }[];
 }
@@ -80,6 +83,9 @@ export interface MapViewConfig {
   labels?: { position: [number, number]; text: string; rotation?: number; size?: number }[];
   author?: string;
   authorLink?: string;
+  /** Local fixes (map/fixes.ts): name for the base level, and hide it when a floor is picked. */
+  groundLabel?: string;
+  hideBaseOnFloor?: boolean;
 }
 
 interface MapConfigGroup {
@@ -106,7 +112,7 @@ export function findMapConfig(groups: MapConfigGroup[], normalizedName: string):
     for (const m of g.maps) {
       if (m.projection !== 'interactive') continue;
       if (m.key === normalizedName || g.normalizedName === normalizedName || m.altMaps?.includes(normalizedName)) {
-        return m;
+        return applyMapFixes(m);
       }
     }
   }

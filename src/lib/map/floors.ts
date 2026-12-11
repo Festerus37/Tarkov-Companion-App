@@ -40,7 +40,7 @@ function floorNumber(name: string): number | null {
   return w ? WORDS[w] : null;
 }
 
-export function orderFloors(layers: MapLayerConfig[], heightRange?: [number, number]): FloorButton[] {
+export function orderFloors(layers: MapLayerConfig[], heightRange?: [number, number], groundLabel = 'Ground'): FloorButton[] {
   const ground = heightRange && real(heightRange[0]) && real(heightRange[1]) ? heightRange[0] : null;
   const rows = layers.map((l, i) => {
     const h = floorStart(l);
@@ -57,7 +57,27 @@ export function orderFloors(layers: MapLayerConfig[], heightRange?: [number, num
   const below = rows.filter((r) => r.below).sort(higherFirst);
   return [
     ...above.map((r) => ({ name: r.l.name, label: r.l.name })),
-    { name: '', label: 'Ground' },
+    { name: '', label: groundLabel },
     ...below.map((r) => ({ name: r.l.name, label: r.l.name })),
   ];
+}
+
+/**
+ * Which floor a game position is on: the first floor whose height extent
+ * (and area bounds, when given) contains it, else '' for Ground. Same rule
+ * tarkov.dev uses to show markers per level.
+ */
+export function floorOfPos(pos: { x: number; y: number; z: number }, layers: MapLayerConfig[]): string {
+  for (const l of layers) {
+    for (const e of l.extents ?? []) {
+      const h = e.height;
+      if (!Array.isArray(h) || pos.y < h[0] || pos.y > h[1]) continue;
+      if (!e.bounds?.length) return l.name;
+      for (const b of e.bounds) {
+        const [[x1, z1], [x2, z2]] = b;
+        if (pos.x >= Math.min(x1, x2) && pos.x <= Math.max(x1, x2) && pos.z >= Math.min(z1, z2) && pos.z <= Math.max(z1, z2)) return l.name;
+      }
+    }
+  }
+  return '';
 }

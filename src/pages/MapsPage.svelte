@@ -128,6 +128,7 @@
         {focus}
         selected={selected?.id ?? null}
         onMarkerClick={(m) => (selected = m)}
+        fadeOtherFloors
       />
     {/key}
 

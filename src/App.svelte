@@ -9,6 +9,13 @@
 
   void app.load();
 
+  // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
+  $effect(() => {
+    if (app.data || !app.error) return;
+    const t = setTimeout(() => app.load(), 120_000);
+    return () => clearTimeout(t);
+  });
+
   const section = $derived(router.route.parts[0] ?? '');
 </script>
 
@@ -18,8 +25,13 @@
   {#if !app.data}
     <div class="loading">
       {#if app.error}
-        <p>Couldn't load game data from tarkov.dev: {app.error}</p>
-        <button onclick={() => app.load(true)}>Retry</button>
+        {#if /unavailable|HTTP (422|5\d\d)/i.test(app.error)}
+          <p>tarkov.dev's data server is down right now. This is on their side, not yours.</p>
+          <p class="muted small">The app retries automatically every 2 minutes. Details: {app.error}</p>
+        {:else}
+          <p>Couldn't load game data from tarkov.dev: {app.error}</p>
+        {/if}
+        <button onclick={() => app.load(true)}>Retry now</button>
       {:else}
         <p class="muted">Loading {app.mode === 'pve' ? 'PVE' : 'PVP'} {app.progressMsg || 'data'} from tarkov.dev…</p>
         <p class="muted small">The first load can take up to a minute. After that it's cached on this PC.</p>

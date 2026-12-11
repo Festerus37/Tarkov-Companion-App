@@ -77,6 +77,8 @@ export interface Task {
   objectives: Objective[];
   /** Keys the quest needs, per map. */
   neededKeys?: { keys: ItemRef[]; map: MapRef | null }[];
+  /** Trader loyalty levels needed to get the quest (e.g. Prapor LL2). */
+  traderLevels?: { trader: string; level: number }[];
 }
 
 export interface Extract {

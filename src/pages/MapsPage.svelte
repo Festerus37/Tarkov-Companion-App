@@ -2,6 +2,7 @@
   import { findMapConfig } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
+  import MapPicker from '../lib/components/MapPicker.svelte';
   import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
@@ -108,14 +109,7 @@
 {#if !gameMap}
   <div class="scroll-page">
     <h1>Maps</h1>
-    <div class="grid">
-      {#each pickable as m (m.id)}
-        <a class="card" href={href('maps', m.normalizedName)}>
-          <h3>{m.name}</h3>
-          <p class="muted">{m.players ?? ''} players{m.raidDuration ? ` · ${m.raidDuration} min` : ''}</p>
-        </a>
-      {/each}
-    </div>
+    <MapPicker maps={pickable} href={(m) => href('maps', m.normalizedName)} />
   </div>
 {:else}
   <div class="split">
@@ -209,26 +203,6 @@
 {/if}
 
 <style>
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
-  }
-  .card {
-    display: block;
-    padding: 14px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--text);
-    text-decoration: none;
-  }
-  .card:hover {
-    border-color: var(--accent);
-  }
-  .card p {
-    margin: 0;
-  }
   .top {
     display: flex;
     gap: 6px;

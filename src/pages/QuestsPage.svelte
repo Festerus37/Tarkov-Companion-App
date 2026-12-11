@@ -2,6 +2,7 @@
   import QuestDetail from './QuestDetail.svelte';
   import { app, questMaps, type QuestStatus } from '../lib/stores/app.svelte';
   import { href, router } from '../lib/stores/router.svelte';
+  import type { Task } from '../lib/api/types';
 
   const questId = $derived(router.route.parts[1]);
   const task = $derived(questId ? app.tasksById.get(questId) : undefined);
@@ -32,6 +33,14 @@
       })
       .sort((a, b) => (a.minPlayerLevel ?? 0) - (b.minPlayerLevel ?? 0) || a.name.localeCompare(b.name));
   });
+
+  /** "LL2" for the quest's own trader, "Prapor LL2" when another trader's loyalty is needed. */
+  function loyalty(t: Task) {
+    return (t.traderLevels ?? [])
+      .filter((r) => r.level > 1 || r.trader !== t.trader.name)
+      .map((r) => (r.trader === t.trader.name ? `LL${r.level}` : `${r.trader} LL${r.level}`))
+      .join(', ');
+  }
 
   const STATUS_TAG: Record<QuestStatus, string> = {
     available: 'good',
@@ -72,34 +81,30 @@
 
     <table>
       <thead>
-        <tr><th></th><th>Quest</th><th>Trader</th><th>Maps</th><th>Lvl</th><th>Status</th><th></th></tr>
+        <tr><th>Quest</th><th>Trader</th><th title="Trader loyalty level needed to get the quest">Loyalty</th><th>Maps</th><th>Lvl</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         {#each filtered as t (t.id)}
           {@const st = app.questStatus(t)}
           <tr>
             <td>
-              <input
-                type="checkbox"
-                title="Completed"
-                checked={st === 'completed'}
-                onchange={(e) => app.setCompleted(t.id, e.currentTarget.checked)}
-              />
-            </td>
-            <td>
               <a href={href('quests', t.id)}>{t.name}</a>
               {#if t.kappaRequired}<span class="tag">Kappa</span>{/if}
               {#if t.lightkeeperRequired}<span class="tag">LK</span>{/if}
             </td>
             <td class="muted">{t.trader.name}</td>
+            <td class="muted">{loyalty(t) || '–'}</td>
             <td class="muted">{questMaps(t).map((m) => app.mapsByName.get(m)?.name ?? m).join(', ') || 'Any'}</td>
             <td class="muted">{t.minPlayerLevel ?? ''}</td>
             <td><span class="tag {STATUS_TAG[st]}">{st}</span></td>
-            <td>
+            <td class="actions">
               {#if st !== 'completed'}
                 <button class="track" class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
                   {app.trackedSet.has(t.id) ? 'Tracked' : 'Track'}
                 </button>
+                <button class="track done" onclick={() => app.setCompleted(t.id, true)}>Complete</button>
+              {:else}
+                <button class="track" title="Mark as not completed" onclick={() => app.setCompleted(t.id, false)}>Undo complete</button>
               {/if}
             </td>
           </tr>
@@ -147,6 +152,16 @@
   .track {
     padding: 2px 8px;
     font-size: 0.8rem;
+  }
+  .actions {
+    white-space: nowrap;
+  }
+  .actions button + button {
+    margin-left: 4px;
+  }
+  .track.done:hover {
+    border-color: var(--good);
+    color: var(--good);
   }
   .track.on {
     border-color: var(--good);

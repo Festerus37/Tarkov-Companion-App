@@ -161,6 +161,9 @@ function task(c: Ctx, t: Raw, names: Map<string, string>): Task {
       status: r.status ?? [],
     })),
     objectives: (t.objectives ?? []).map((o: Raw) => objective(c, o)),
+    traderLevels: (Array.isArray(t.traderRequirements) ? t.traderRequirements : [])
+      .filter((r: Raw) => r.requirementType === 'level' && typeof r.value === 'number')
+      .map((r: Raw) => ({ trader: c.tradersEn[`${r.trader} Nickname`] ?? c.traders[r.trader]?.normalizedName ?? '?', level: r.value })),
     neededKeys: Array.isArray(t.neededKeys)
       ? t.neededKeys.map((k: Raw) => ({ keys: items(c, k.keys), map: mapRef(c, k.map) }))
       : [],

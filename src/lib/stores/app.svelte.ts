@@ -65,7 +65,8 @@ class AppState {
         }),
       ]);
       if (token !== this.loadToken) return; // mode switched mid-load
-      this.data = res.data;
+      // Ground Zero's tutorial and 21+ variants are the same map: hide them everywhere.
+      this.data = { ...res.data, maps: res.data.maps.filter((m) => !isHiddenMap(m.normalizedName)) };
       this.savedAt = res.savedAt;
       this.stale = res.stale;
       this.mapConfigs = configs;
@@ -180,11 +181,13 @@ function factionOk(task: Task, faction: Faction) {
 export const app = new AppState();
 
 /** Maps a quest's objectives touch, by normalizedName. */
+export const isHiddenMap = (normalizedName: string) => /^ground-zero-(tutorial|21)$/.test(normalizedName);
+
 export function questMaps(task: Task): string[] {
   const names = new Set<string>();
   if (task.map) names.add(task.map.normalizedName);
   for (const o of task.objectives) for (const m of o.maps ?? []) names.add(m.normalizedName);
-  return [...names];
+  return [...names].filter((n) => !isHiddenMap(n));
 }
 
 export function mapDisplayName(maps: Map<string, GameMap>, normalizedName: string) {

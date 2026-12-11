@@ -5,6 +5,7 @@
   import { findMapConfig, loadLooseLoot, type LooseLoot } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
+  import MapPicker from '../lib/components/MapPicker.svelte';
   import { mapMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
@@ -245,15 +246,15 @@
     {#if tracked.length === 0}
       <p class="warn-box">You aren't tracking any quests yet. <a href={href('quests')}>Track some on the Quests page</a> first.</p>
     {/if}
-    <div class="grid">
-      {#each [...pickable].sort((a, b) => trackedCount(b.normalizedName) - trackedCount(a.normalizedName)) as m (m.id)}
-        {@const n = trackedCount(m.normalizedName)}
-        <a class="card" class:dim={n === 0} href={href('planner', m.normalizedName)}>
-          <h3>{m.name}</h3>
-          <p class="muted">{n} tracked quest{n === 1 ? '' : 's'}</p>
-        </a>
-      {/each}
-    </div>
+    <MapPicker
+      maps={pickable}
+      href={(m) => href('planner', m.normalizedName)}
+      note={(m) => {
+        const n = trackedCount(m.normalizedName);
+        return `${n} tracked quest${n === 1 ? '' : 's'}`;
+      }}
+      dim={(m) => trackedCount(m.normalizedName) === 0}
+    />
   </div>
 {:else}
   <div class="split">
@@ -391,30 +392,6 @@
 {/if}
 
 <style>
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
-  }
-  .card {
-    display: block;
-    padding: 14px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--text);
-    text-decoration: none;
-  }
-  .card.dim {
-    opacity: 0.55;
-  }
-  .card:hover {
-    border-color: var(--accent);
-    opacity: 1;
-  }
-  .card p {
-    margin: 0;
-  }
   .warn-box {
     border: 1px solid var(--warn);
     color: var(--warn);

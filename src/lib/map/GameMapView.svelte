@@ -421,7 +421,9 @@
     background: #15171a;
     color: #e8e2cf;
     border: 1px solid #3a3a32;
-    max-width: 320px;
+    /* Wide rather than tall: easier to read at a glance. */
+    width: max-content;
+    max-width: 560px;
     white-space: normal;
   }
   :global(.leaflet-container) {

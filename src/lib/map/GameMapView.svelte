@@ -25,9 +25,11 @@
     lines?: MapLine[];
     /** Fade markers that are on a different floor than the one picked (Maps page). */
     fadeOtherFloors?: boolean;
+    /** Small preview: no panning, zooming or floor picker (quest page mini-map). */
+    compact?: boolean;
   }
 
-  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [], fadeOtherFloors = false }: Props = $props();
+  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [], fadeOtherFloors = false, compact = false }: Props = $props();
   let lineGroup: L.LayerGroup | null = null;
   let routeRenderer: L.Renderer | null = null;
 
@@ -58,6 +60,9 @@
       minZoom: (config.minZoom ?? 1) - 1,
       maxZoom: (config.maxZoom ?? 6) + 1,
       maxBounds: bounds?.pad(0.5),
+      ...(compact
+        ? { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }
+        : {}),
     });
     // Base map image gets its own pane under the markers (Leaflet's CSS would
     // otherwise stack an SVG overlay above the canvas the markers are drawn on).
@@ -65,7 +70,7 @@
     // Route lines sit between the map image and the markers.
     lmap.createPane('route').style.zIndex = '300';
     routeRenderer = L.svg({ pane: 'route' });
-    lmap.zoomControl.setPosition('bottomleft');
+    lmap.zoomControl?.setPosition('bottomleft');
     if (bounds) lmap.fitBounds(bounds);
     else lmap.setView([0, 0], 2);
 
@@ -305,14 +310,14 @@
   });
 </script>
 
-<div class="map-wrap">
+<div class="map-wrap" class:compact>
   <div class="map" bind:this={el}></div>
   {#if !config}
     <div class="map-msg">No interactive map exists for {map.name} yet.</div>
   {:else if baseError}
     <div class="map-msg small">Map image failed to load: {baseError}</div>
   {/if}
-  {#if floors.length > 0}
+  {#if floors.length > 0 && !compact}
     <div class="floors">
       {#if floors.length > 8}
         <!-- Icebreaker has 17 decks: a list is easier than a wall of buttons. -->
@@ -326,7 +331,7 @@
       {/if}
     </div>
   {/if}
-  {#if config?.author}
+  {#if config?.author && !compact}
     <div class="credit">
       Map: <a href={config.authorLink} target="_blank" rel="noreferrer">{config.author}</a> via tarkov.dev
     </div>

@@ -15,7 +15,7 @@
 // - PVP is /regular/..., PVE is /pve/... with the same schema.
 // We resolve all of that here into the shapes in types.ts.
 
-import type { Boss, Extract, GameMap, GameMode, ItemRef, Lock, LootContainerPos, MapRef, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
+import type { Boss, Rewards, Extract, GameMap, GameMode, ItemRef, Lock, LootContainerPos, MapRef, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
 
 export type HttpText = (url: string, body?: string) => Promise<string>;
 
@@ -53,6 +53,9 @@ interface Ctx {
   maps: Record<string, Raw>;
   traders: Record<string, Raw>;
   questItems: Record<string, Raw>;
+  achievements: Record<string, Raw>;
+  /** Hideout station id -> name. */
+  stations: Record<string, string>;
 }
 
 const tr = (d: Dict, key: unknown): string => (typeof key === 'string' ? (d[key] ?? key) : '');
@@ -136,6 +139,41 @@ function objective(c: Ctx, o: Raw): Objective {
   };
 }
 
+const traderName = (c: Ctx, id: unknown) =>
+  typeof id === 'string' ? (c.tradersEn[`${id} Nickname`] ?? c.traders[id]?.normalizedName ?? id) : '?';
+
+function rewards(c: Ctx, r: Raw | null | undefined): Rewards | undefined {
+  if (!r) return undefined;
+  const arr = (v: unknown): Raw[] => (Array.isArray(v) ? v : []);
+  const out: Rewards = {
+    items: arr(r.items)
+      .map((i) => ({ item: itemRef(c, i.item)!, count: i.count ?? 1 }))
+      .filter((i) => i.item),
+    traderStanding: arr(r.traderStanding).map((s) => ({ trader: traderName(c, s.trader), standing: s.standing ?? 0 })),
+    offerUnlock: arr(r.offerUnlock)
+      .map((o) => ({ trader: traderName(c, o.trader), level: o.level ?? 1, item: itemRef(c, o.item)! }))
+      .filter((o) => o.item),
+    craftUnlock: arr(r.craftUnlock)
+      .map((o) => ({ station: c.stations[o.station] ?? 'Hideout', level: o.level ?? 1, item: itemRef(c, o.item)!, count: o.count ?? 1 }))
+      .filter((o) => o.item),
+    skillLevelReward: arr(r.skillLevelReward).map((s) => ({ skill: String(s.skill ?? '?'), level: s.level ?? 0 })),
+    traderUnlock: arr(r.traderUnlock).map((id) => traderName(c, typeof id === 'string' ? id : (id as Raw)?.id)),
+    other: [
+      ...arr(r.achievement).map((a) => {
+        const id = typeof a === 'string' ? a : (a as Raw)?.id;
+        const name = c.achievements[id]?.name;
+        return `Achievement${name ? `: ${tr(c.tasksEn, name)}` : ''}`;
+      }),
+      ...arr(r.customization).map((x) => {
+        const name = c.tasksEn[x.name] ?? c.itemsEn[x.name];
+        return name ? `Customization: ${name}` : 'Customization unlock';
+      }),
+    ],
+  };
+  const empty = Object.values(out).every((v) => !v.length);
+  return empty ? undefined : out;
+}
+
 function task(c: Ctx, t: Raw, names: Map<string, string>): Task {
   const trader = c.traders[t.trader];
   return {
@@ -163,7 +201,10 @@ function task(c: Ctx, t: Raw, names: Map<string, string>): Task {
     objectives: (t.objectives ?? []).map((o: Raw) => objective(c, o)),
     traderLevels: (Array.isArray(t.traderRequirements) ? t.traderRequirements : [])
       .filter((r: Raw) => r.requirementType === 'level' && typeof r.value === 'number')
-      .map((r: Raw) => ({ trader: c.tradersEn[`${r.trader} Nickname`] ?? c.traders[r.trader]?.normalizedName ?? '?', level: r.value })),
+      .map((r: Raw) => ({ trader: traderName(c, r.trader), level: r.value })),
+    startRewards: rewards(c, t.startRewards),
+    finishRewards: rewards(c, t.finishRewards),
+    restartable: !!t.restartable,
     neededKeys: Array.isArray(t.neededKeys)
       ? t.neededKeys.map((k: Raw) => ({ keys: items(c, k.keys), map: mapRef(c, k.map) }))
       : [],
@@ -235,11 +276,17 @@ export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?:
   onProgress?.('quests');
   const [tasksRaw, tasksEn] = await Promise.all([get<Raw>('tasks'), get<{ data: Dict }>('tasks_en')]);
   onProgress?.('traders and item names');
-  const [tradersRaw, tradersEn, itemsEn] = await Promise.all([
+  const [tradersRaw, tradersEn, itemsEn, hideoutRaw, hideoutEn] = await Promise.all([
     get<Raw>('traders'),
     get<{ data: Dict }>('traders_en'),
     get<{ data: Dict }>('items_en'),
+    // Only for station names in craft-unlock rewards; a failure isn't fatal.
+    get<Raw>('hideout').catch(() => ({ data: {} })),
+    get<{ data: Dict }>('hideout_en').catch(() => ({ data: {} })),
   ]);
+  const hideoutDict: Record<string, Raw> = hideoutRaw.data?.hideoutStations ?? hideoutRaw.data ?? {};
+  const stations: Record<string, string> = {};
+  for (const st of asArray<Raw>(hideoutDict)) if (st?.id) stations[st.id] = tr(hideoutEn.data ?? {}, st.name);
 
   const c: Ctx = {
     tasksEn: tasksEn.data ?? {},
@@ -250,6 +297,8 @@ export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?:
     // traders: data is {id: trader} directly, or under data.traders.
     traders: tradersRaw.data?.traders ?? tradersRaw.data ?? {},
     questItems: tasksRaw.data?.questItems ?? {},
+    achievements: tasksRaw.data?.achievements ?? {},
+    stations,
   };
 
   const rawTasks = asArray<Raw>(tasksRaw.data?.tasks);

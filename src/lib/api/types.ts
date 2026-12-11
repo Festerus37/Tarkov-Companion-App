@@ -79,6 +79,22 @@ export interface Task {
   neededKeys?: { keys: ItemRef[]; map: MapRef | null }[];
   /** Trader loyalty levels needed to get the quest (e.g. Prapor LL2). */
   traderLevels?: { trader: string; level: number }[];
+  /** Given when the quest is accepted / completed. */
+  startRewards?: Rewards;
+  finishRewards?: Rewards;
+  restartable?: boolean;
+}
+
+export interface Rewards {
+  items: { item: ItemRef; count: number }[];
+  traderStanding: { trader: string; standing: number }[];
+  /** Items the trader starts selling, at loyalty level `level`. */
+  offerUnlock: { trader: string; level: number; item: ItemRef }[];
+  craftUnlock: { station: string; level: number; item: ItemRef; count: number }[];
+  skillLevelReward: { skill: string; level: number }[];
+  traderUnlock: string[];
+  /** Achievements, customization and other one-off unlocks, as display text. */
+  other: string[];
 }
 
 export interface Extract {

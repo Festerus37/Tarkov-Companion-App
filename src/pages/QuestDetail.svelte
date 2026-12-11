@@ -5,13 +5,14 @@
   import { mapMarkers, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { app, questMaps } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
-  import { href } from '../lib/stores/router.svelte';
+  import { href, router } from '../lib/stores/router.svelte';
 
   let { task }: { task: Task } = $props();
 
   const status = $derived(app.questStatus(task));
   const maps = $derived(questMaps(task).map((n) => app.mapsByName.get(n)).filter((m) => !!m));
-  let mapIdx = $state(0);
+  // ?m=<map index>&o=<objective id> come from the quest info page.
+  let mapIdx = $state(Math.max(0, parseInt(router.route.query.m ?? '0', 10) || 0));
   const gameMap = $derived(maps[mapIdx] ?? maps[0]);
   const config = $derived(gameMap ? findMapConfig(app.mapConfigs, gameMap.normalizedName) : undefined);
 
@@ -25,9 +26,13 @@
 
   let focus = $state<string[]>([]);
   let selected = $state<string | null>(null);
+  let wantObjective = router.route.query.o ?? '';
   $effect(() => {
-    // Zoom to all of this quest's objectives when the map loads or changes.
-    focus = qMarkers.map((m) => m.id);
+    // Zoom to the objective picked on the info page, else to all of them.
+    const picked = wantObjective ? qMarkers.filter((m) => m.objectiveId === wantObjective) : [];
+    focus = (picked.length ? picked : qMarkers).map((m) => m.id);
+    if (picked.length) selected = picked[0].id;
+    wantObjective = '';
   });
 
   function focusObjective(o: Objective) {
@@ -97,7 +102,7 @@
   </div>
 
   <aside class="side">
-    <a class="back" href={href('quests')}>← Quests</a>
+    <a class="back" href={href('quests', task.id)}>← Quest info</a>
     <div class="title">
       {#if task.trader.imageLink}<img src={task.trader.imageLink} alt="" width="40" height="40" />{/if}
       <div>
@@ -116,7 +121,7 @@
 
     <div class="actions">
       <button class:primary={status !== 'completed'} onclick={() => app.setCompleted(task.id)}>
-        {status === 'completed' ? 'Mark not done' : 'Mark complete'}
+        {status === 'completed' ? 'Undo complete' : 'Complete'}
       </button>
       {#if status !== 'completed'}
         <button onclick={() => app.toggleTracked(task.id)}>{app.trackedSet.has(task.id) ? 'Untrack' : 'Track'}</button>

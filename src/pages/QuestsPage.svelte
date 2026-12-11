@@ -1,10 +1,13 @@
 <script lang="ts">
   import QuestDetail from './QuestDetail.svelte';
+  import QuestInfo from './QuestInfo.svelte';
   import { app, questMaps, type QuestStatus } from '../lib/stores/app.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import type { Task } from '../lib/api/types';
 
   const questId = $derived(router.route.parts[1]);
+  // #/quests/<id> is the info page, #/quests/<id>/map the full map view.
+  const mapView = $derived(router.route.parts[2] === 'map');
   const task = $derived(questId ? app.tasksById.get(questId) : undefined);
 
   // List filters (kept in memory for the session; bookmarks can add URL filters later).
@@ -51,8 +54,8 @@
 </script>
 
 {#if task}
-  {#key task.id}
-    <QuestDetail {task} />
+  {#key task.id + mapView}
+    {#if mapView}<QuestDetail {task} />{:else}<QuestInfo {task} />{/if}
   {/key}
 {:else if questId}
   <div class="scroll-page"><p>Quest not found in {app.mode === 'pve' ? 'PVE' : 'PVP'} data. <a href={href('quests')}>Back to quests</a></p></div>

@@ -1,3 +1,4 @@
+import { applyQuestFixes } from './questFixes';
 import { cached } from './cache';
 import { applyMapFixes } from '../map/fixes';
 import { httpText } from './http';
@@ -43,6 +44,11 @@ async function loadLive(mode: GameMode, force: boolean, onProgress?: (msg: strin
  * snapshot bundled in the installer. Only fails if all of those are missing.
  */
 export async function loadGameData(mode: GameMode, force = false, onProgress?: (msg: string) => void): Promise<LoadResult> {
+  const res = await loadGameDataRaw(mode, force, onProgress);
+  return { ...res, data: applyQuestFixes(res.data) };
+}
+
+async function loadGameDataRaw(mode: GameMode, force: boolean, onProgress?: (msg: string) => void): Promise<LoadResult> {
   try {
     return await loadLive(mode, force, onProgress);
   } catch (err) {

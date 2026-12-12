@@ -20,11 +20,13 @@ export interface MarketMapFix {
   /** [name, faction|null] or { near: [x, z], faction }. */
   hideExtracts?: ([string, string | null] | { near: [number, number]; faction?: string })[];
   addExtracts?: { name: string; faction: 'pmc' | 'scav' | 'shared'; p: MPoint }[];
-  moveExtracts?: { name: string; p: MPoint }[];
+  moveExtracts?: { name: string; faction?: string; p: MPoint }[];
   /** Existing PMC/shared extracts that scavs can use too (shown on the scav layer). */
   alsoScav?: string[];
   /** Transits to hide, by position [x, z]. */
   hideTransits?: [number, number][];
+  /** Transits to move: the one near `near` [x, z] goes to p. */
+  moveTransits?: { near: [number, number]; p: MPoint }[];
 }
 
 export function marketFixFor(map: GameMap): MarketMapFix | undefined {

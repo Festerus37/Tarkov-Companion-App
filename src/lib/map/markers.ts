@@ -129,7 +129,7 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
     );
   for (const e of map.extracts ?? []) {
     if (!e.position || hidden(e.name, e.faction, e.position)) continue;
-    const moved = fix?.moveExtracts?.find((m) => sameName(m.name, e.name));
+    const moved = fix?.moveExtracts?.find((m) => sameName(m.name, e.name) && (!m.faction || m.faction === (e.faction ?? '').toLowerCase()));
     const pos = moved ? toPos(moved.p, heightAt) : e.position;
     const layer = layerOf(e.faction);
     const spec: MarkerSpec = {
@@ -156,12 +156,13 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
   });
   for (const t of map.transits ?? []) {
     if (!t.position || fix?.hideTransits?.some((h) => near(t.position, h))) continue;
+    const tm = fix?.moveTransits?.find((m) => near(t.position, m.near));
     out.push({
       id: uniqueId(`tr:${t.id}`),
       layer: 'transit',
-      pos: t.position,
+      pos: tm ? toPos(tm.p, heightAt) : t.position,
       title: t.description ?? `Transit to ${t.map?.name ?? '?'}`,
-      subtitle: t.conditions ?? undefined,
+      subtitle: t.conditions && !/^[A-Za-z0-9_]+$/.test(t.conditions) ? t.conditions : undefined,
     });
   }
 
@@ -171,7 +172,7 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
     const layer = MARKET_LAYER[k];
     replaced.add(layer);
     (pts ?? []).forEach((p, i) => {
-      out.push({ id: `mk:${k}:${i}`, layer, pos: toPos(p, heightAt), anyFloor: p.length < 3, title: layerById[layer].label.replace(/s$/, ''), subtitle: 'Position from tarkov.market' });
+      out.push({ id: `mk:${k}:${i}`, layer, pos: toPos(p, heightAt), anyFloor: p.length < 3, title: layerById[layer].label.replace(/s$/, '') });
     });
   }
   if (fix?.bosses) {

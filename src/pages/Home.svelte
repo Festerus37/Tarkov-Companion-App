@@ -46,15 +46,32 @@
     | { kind: 'img'; img: string; pos?: string }
     | { kind: 'grid'; pics: string[]; cls: string }
     | { kind: 'art' }
+    | { kind: 'board' }
   );
   const TILES: Tile[] = [
-    { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', kind: 'grid', pics: TRADERS, cls: 'traders', fallback: '/maps/streets-of-tarkov.jpg' },
+    { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', kind: 'board', fallback: '/maps/streets-of-tarkov.jpg' },
     { id: 'maps', label: 'Maps', note: 'Extracts, spawns, bosses and quest spots', kind: 'img', img: `${W}/5/54/Map_of_Tarkov.png/revision/latest/scale-to-width-down/640`, pos: '50% 45%', fallback: '/maps/shoreline.jpg' },
     { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests, spawn to exfil', kind: 'art', fallback: '/maps/woods.jpg' },
     { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'grid', pics: ITEMS, cls: 'items', fallback: '/maps/interchange.jpg', soon: true },
     { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees', kind: 'img', img: `${W}/d/d5/Hideout_Showcase_12.png/revision/latest/scale-to-width-down/640`, fallback: '/maps/factory.jpg', soon: true },
     { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', kind: 'grid', pics: BOSSES, cls: 'bosses', fallback: '/maps/reserve.jpg', soon: true },
   ];
+  // Quests tile: a trader's task board. Polaroids of the traders pinned next
+  // to task notes, joined with red string. Positions in % of the tile.
+  const POLAROIDS = [
+    { src: TRADERS[0], x: 4, y: 8, r: -6 },
+    { src: TRADERS[1], x: 22, y: 40, r: 4 },
+    { src: TRADERS[4], x: 41, y: 6, r: -3 },
+    { src: TRADERS[2], x: 78, y: 10, r: 5 },
+    { src: TRADERS[3], x: 66, y: 44, r: -5 },
+  ];
+  const NOTES = [
+    { x: 56, y: 4, r: 3, title: 'DEBUT', lines: ['Kill 5 Scavs', 'Bring 2 shotguns'], done: [true, false] },
+    { x: 2, y: 52, r: -4, title: 'GUNSMITH', lines: ['Modify MP-133'], done: [false] },
+    { x: 40, y: 48, r: 2, title: 'SHORTAGE', lines: ['Find 5 Salewa'], done: [true] },
+  ];
+  // Pin points (% of tile) the string runs through.
+  const STRING = '10,14 30,46 47,12 62,10 84,16 72,50 46,54 8,58';
   let broken = $state<Record<string, boolean>>({});
   const fail = (id: string) => () => (broken = { ...broken, [id]: true });
 </script>
@@ -116,13 +133,29 @@
             <div class="pics {t.cls}">
               {#each t.pics as p (p)}<img src={p} alt="" referrerpolicy="no-referrer" loading="lazy" onerror={fail(t.id)} />{/each}
             </div>
+          {:else if t.kind === 'board'}
+            <div class="board">
+              <svg class="string" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points={STRING} /></svg>
+              {#each NOTES as n (n.title)}
+                <div class="note" style="left:{n.x}%;top:{n.y}%;rotate:{n.r}deg">
+                  <i class="pin"></i>
+                  <b>{n.title}</b>
+                  {#each n.lines as l, i (l)}<span class:done={n.done[i]}>{n.done[i] ? '☑' : '☐'} {l}</span>{/each}
+                </div>
+              {/each}
+              {#each POLAROIDS as pol (pol.src)}
+                <div class="polaroid" style="left:{pol.x}%;top:{pol.y}%;rotate:{pol.r}deg">
+                  <i class="pin"></i>
+                  <img src={pol.src} alt="" referrerpolicy="no-referrer" onerror={fail(t.id)} />
+                </div>
+              {/each}
+            </div>
           {:else}
             <svg class="art" viewBox="200 120 900 560" preserveAspectRatio="xMidYMid slice"><RegionArt id="home" /></svg>
           {/if}
           <div class="shade"></div>
           <div class="text">
             <h2>{t.label}{#if t.soon}<span class="badge">Planned</span>{/if}</h2>
-            <p>{t.note}</p>
           </div>
         </a>
       {/each}
@@ -292,11 +325,6 @@
     align-items: center;
     gap: 10px;
   }
-  .tile p {
-    margin: 2px 0 0;
-    color: #cfc9b8;
-    font-size: 0.9rem;
-  }
   .badge {
     font-size: 0.65rem;
     letter-spacing: 0.1em;
@@ -350,6 +378,91 @@
     border: 1px solid rgba(255, 255, 255, 0.08);
     padding: 6%;
     box-sizing: border-box;
+  }
+  .board {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, 0.05), transparent 70%),
+      repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 60px),
+      linear-gradient(#2a2620, #1b1915);
+    transition: transform 0.25s ease;
+  }
+  .tile:hover .board {
+    transform: scale(1.04);
+  }
+  .string {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .string polyline {
+    fill: none;
+    stroke: #b3302a;
+    stroke-width: 0.5;
+    opacity: 0.85;
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1.6px;
+  }
+  .polaroid,
+  .note {
+    position: absolute;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+  .polaroid {
+    width: 17%;
+    padding: 4px 4px 12px;
+    background: #d9d4c7;
+    z-index: 3;
+  }
+  .board .polaroid img {
+    position: static;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    filter: sepia(0.25) contrast(1.05);
+    transition: none;
+  }
+  .tile:hover .board .polaroid img {
+    transform: none;
+  }
+  .note {
+    width: 24%;
+    padding: 6px 7px 7px;
+    background: #cfc6a8;
+    color: #2a2721;
+    font: 600 10px/1.35 system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    z-index: 1;
+  }
+  .note b {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+    margin-bottom: 2px;
+  }
+  .note .done {
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+  .pin {
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    margin-left: -4px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff7a6e, #a3221b);
+    box-shadow: 0 2px 2px rgba(0, 0, 0, 0.5);
+    z-index: 4;
   }
   .art {
     position: absolute;

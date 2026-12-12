@@ -41,7 +41,7 @@
   <!-- svelte-ignore a11y_autofocus -->
   <input placeholder="Search bookmarks…" bind:value={q} autofocus />
   {#if bookmarks.list.length === 0}
-    <p class="muted empty">No bookmarks yet. Use the ☆ button on a quest or map to add one.</p>
+    <p class="muted empty">No bookmarks yet.</p>
   {:else if q.trim()}
     {#each matches as b (b.id)}
       {@render row(b, true)}

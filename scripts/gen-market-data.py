@@ -50,7 +50,8 @@ M['reserve']=dict(spawns=dict(pmc=pts(r['pmc_spawns']['main'])+pts(r['pmc_spawns
 l=L('lighthouse.json')
 M['lighthouse']=dict(spawns=dict(pmc=pts(l['pmc_spawns']),scav=pts(l['scav_spawns']),rogue=pts(l['rogue_spawns'])),
  bosses=[dict(p=p,boss=b) for p,b in zip(pts(l['boss_spawns']),['Goons (Knight, Big Pipe, Birdeye)','Goons (Knight, Big Pipe, Birdeye)','Goons (Knight, Big Pipe, Birdeye)','Zryachiy'])],
- addExtracts=[dict(name='Road to Military Base V-Ex',faction='pmc',p=[-358.2,-783.9])], alsoScav=['Passage by the Lake'])
+ addExtracts=[dict(name='Road to Military Base V-Ex',faction='pmc',p=[-358.2,-783.9])], alsoScav=['Passage by the Lake'],
+ moveExtracts=[dict(name='Path to Shoreline',faction='pmc',p=[-340.5,-143.3])], moveTransits=[dict(near=[-338,-166],p=[-301.8,-139.7])])
 st=L('streets.json')
 M['streets-of-tarkov']=dict(spawns=dict(pmc=pts(st['pmc_spawns']),scav=pts(st['scav_spawns']),sniper=pts(st['sniper_scavs'])),
  bosses=[dict(p=p,boss=b) for p,b in zip(pts(st['boss_spawns']),['Kollontay','Kollontay','Kaban','Kaban'])],

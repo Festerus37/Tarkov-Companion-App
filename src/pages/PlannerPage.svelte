@@ -271,6 +271,7 @@
 
     <aside class="side">
       <div class="top">
+        <a class="back" href={href('planner')} title="Back to Select location">←</a>
         <select value={gameMap.normalizedName} onchange={(e) => router.go(href('planner', e.currentTarget.value))}>
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
@@ -294,7 +295,6 @@
         <option value="">Not picked yet (route starts at first objective)</option>
         {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
       </select>
-      <p class="muted small">Or click a blue spawn arrow on the map once you load in.</p>
 
       <h4>3. Exfil</h4>
       <div class="exrow">
@@ -304,7 +304,6 @@
         </select>
         <button title="Requirements and pictures of this exfil" disabled={exitChoice === 'auto' && !plan?.exit} onclick={() => openExtract(exitChoice !== 'auto' ? exitChoice : plan?.exit?.id)}>Info</button>
       </div>
-      <p class="muted small">The route doesn't check extract conditions (paid, power, co-op). Click any extract door on the map to see its requirements.</p>
 
       <div class="opts">
         <label class="check"><input type="checkbox" checked={showAlts} onchange={() => setQuery({ alts: showAlts ? '0' : null })} /> Show other possible spots</label>
@@ -402,7 +401,6 @@
         </details>
       {/if}
 
-      <p class="muted small foot">Lines are straight and ignore walls, floors and locked doors. Treat the order as a suggestion.</p>
     </aside>
   </div>
 {/if}
@@ -422,6 +420,21 @@
   .exrow select {
     flex: 1;
     min-width: 0;
+  }
+  .back {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 1.1rem;
+  }
+  .back:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .top {
     display: flex;
@@ -549,8 +562,5 @@
   .struck {
     text-decoration: line-through;
     color: var(--muted);
-  }
-  .foot {
-    margin-top: 16px;
   }
 </style>

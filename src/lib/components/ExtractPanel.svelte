@@ -80,8 +80,7 @@
   {#if isTransit}
     {#if transit?.map}<p>Takes you to <b>{transit.map.name}</b>.</p>{/if}
     <h3>Conditions</h3>
-    <p>{transit?.conditions || 'None listed.'}</p>
-    <p class="muted small">From tarkov.dev. The wiki's map pages don't describe transits per point, so there are no pictures here.</p>
+    <p>{transit?.conditions && !/^[A-Za-z0-9_]+$/.test(transit.conditions) ? transit.conditions : 'None listed.'}</p>
   {:else if loading}
     <p class="muted">Loading from the wiki…</p>
   {:else if error}

@@ -187,6 +187,13 @@
       `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="${c}" stroke="#111" stroke-width="1.3"/><path d="m5 5.5 4.5 4.5L5 14.5M10.5 5.5 15 10l-4.5 4.5" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   };
 
+  /** "(PMC)", "(SCAV)" or "(PMC & SCAV)"; co-op names already say so. */
+  function extractSuffix(m: MarkerSpec) {
+    if (m.layer === 'extract-pmc') return ' (PMC)';
+    if (m.layer === 'extract-scav') return ' (SCAV)';
+    return /co-?op/i.test(m.title) ? '' : ' (PMC &amp; SCAV)';
+  }
+
   function escapeHtml(s: string) {
     return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   }
@@ -255,7 +262,9 @@
         });
       }
       (layer as L.Marker).bindTooltip(
-        `<b>${escapeHtml(m.title)}</b>${m.subtitle ? `<br>${escapeHtml(m.subtitle)}` : ''}`,
+        shape === 'extract'
+          ? `<b>${escapeHtml(m.title)}</b>${extractSuffix(m)}`
+          : `<b>${escapeHtml(m.title)}</b>${m.subtitle ? `<br>${escapeHtml(m.subtitle)}` : ''}`,
         { direction: 'top', offset: [0, -8], className: 'map-tip' },
       );
       layer.on('click', () => onMarkerClick?.(m));

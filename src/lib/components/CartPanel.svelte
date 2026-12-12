@@ -10,7 +10,7 @@
     <button onclick={onclose}>Close</button>
   </div>
   {#if cart.items.length === 0}
-    <p class="muted">Empty. Add needed items from a quest's detail panel.</p>
+    <p class="muted">Empty.</p>
   {:else}
     <ul>
       {#each cart.items as c, i (c.item.id + c.foundInRaid)}

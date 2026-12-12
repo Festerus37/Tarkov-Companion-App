@@ -20,15 +20,19 @@
   const gameMap = $derived(mapName ? app.mapsByName.get(mapName) : undefined);
   const config = $derived(gameMap ? findMapConfig(app.mapConfigs, gameMap.normalizedName) : undefined);
 
-  // Filters live in the URL query so bookmarks keep them.
+  // Filters live in the URL query so bookmarks keep them. Without one, the
+  // last ticked filters come back (Tomas: nothing ticked on first use).
+  const LAST_KEY = 'maps:lastLayers';
   const visible = $derived.by(() => {
-    const show = router.route.query.show;
-    return new Set<LayerId>(show !== undefined ? (show.split(',').filter(Boolean) as LayerId[]) : LAYERS.filter((l) => l.defaultOn).map((l) => l.id));
+    const show = router.route.query.show ?? localStorage.getItem(LAST_KEY) ?? '';
+    return new Set<LayerId>(show.split(',').filter(Boolean) as LayerId[]);
   });
   const scope = $derived<QuestScope>((router.route.query.quests as QuestScope) ?? 'available');
 
   function setQuery(patch: Record<string, string>) {
-    router.setQuery({ show: [...visible].join(','), quests: scope, ...patch });
+    const next = { show: [...visible].join(','), quests: scope, ...patch };
+    localStorage.setItem(LAST_KEY, next.show);
+    router.setQuery(next);
   }
   function toggleLayer(id: LayerId) {
     const next = new Set(visible);

@@ -97,7 +97,8 @@
 
   <div class="vignette"></div>
 
-  <aside class="info" class:show={!!hover}>
+  {#if hover || totalTracked === 0}
+  <aside class="info">
     {#if hover}
       {#if hoverCard?.picture}<img src={hoverCard.picture} alt="" referrerpolicy="no-referrer" />{/if}
       <div class="ibody">
@@ -107,12 +108,13 @@
           {#if (app.mode === 'pve' ? hoverCard?.pveMinutes : null) ?? hover.raidDuration}<span>⏱ {(app.mode === 'pve' ? hoverCard?.pveMinutes : null) ?? hover.raidDuration} min</span>{/if}
           {#if (app.mode === 'pve' ? hoverCard?.pvePlayers : null) ?? hover.players}<span>👥 {(app.mode === 'pve' ? hoverCard?.pvePlayers : null) ?? hover.players}</span>{/if}
         </div>
-        <p>{count(hover) > 0 ? `${count(hover)} tracked quest${count(hover) === 1 ? '' : 's'} here. Click to plan the route.` : 'No tracked quests here. You can still open it to look at spawns and exits.'}</p>
+        <p>{count(hover) > 0 ? `${count(hover)} tracked quest${count(hover) === 1 ? '' : 's'}` : 'No tracked quests here'}</p>
       </div>
-    {:else}
-      <div class="ibody"><p>{totalTracked > 0 ? 'Pick a location to plan a route through your tracked quests.' : 'No tracked quests yet. Track some on the Quests page.'}</p></div>
+    {:else if totalTracked === 0}
+      <div class="ibody"><p>No tracked quests yet. Track some on the Quests page.</p></div>
     {/if}
   </aside>
+  {/if}
 </div>
 
 <style>

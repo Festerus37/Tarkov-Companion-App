@@ -76,6 +76,7 @@
 
     void addBase(bounds);
     addLabels();
+    lmap.on('zoomend', scheduleDeclutter);
   });
 
   onDestroy(() => {
@@ -163,6 +164,25 @@
     }
   }
 
+  type Shape = 'spawn' | 'extract' | 'transit';
+  function shapeFor(layer: LayerId): Shape | null {
+    if (layer.startsWith('spawn-')) return 'spawn';
+    if (layer.startsWith('extract-')) return 'extract';
+    if (layer === 'transit') return 'transit';
+    return null;
+  }
+  const SHAPES: Record<Shape, (c: string) => string> = {
+    // Downward arrow: "you drop in here".
+    spawn: (c) =>
+      `<svg viewBox="0 0 20 20"><path d="M10 19 1.5 8.5H6.5V1h7v7.5h5Z" fill="${c}" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
+    // Open door with a frame.
+    extract: (c) =>
+      `<svg viewBox="0 0 20 20"><rect x="2.5" y="1" width="15" height="18" rx="1.5" fill="#111"/><path d="M5 3.2h10V18H5Z" fill="#26282b"/><path d="M5 3.2 12.5 5v14.2L5 18Z" fill="${c}"/><circle cx="10.6" cy="11.4" r="1.1" fill="#111"/></svg>`,
+    // Double chevron, like the in-game transit sign.
+    transit: (c) =>
+      `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="${c}" stroke="#111" stroke-width="1.3"/><path d="m5 5.5 4.5 4.5L5 14.5M10.5 5.5 15 10l-4.5 4.5" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  };
+
   function escapeHtml(s: string) {
     return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   }
@@ -173,6 +193,7 @@
     groups.clear();
     byId.clear();
     outlineById.clear();
+    labelled = [];
     for (const m of markers) {
       const def = layerById[m.layer];
       const color = m.color ?? def.color;
@@ -191,6 +212,7 @@
         outlineById.set(m.id, poly);
       }
       let layer: L.Layer;
+      const shape = shapeFor(m.layer);
       if (m.badge) {
         layer = L.marker(toLatLng(m.pos), {
           icon: L.divIcon({
@@ -200,6 +222,21 @@
             iconAnchor: [13, 13],
           }),
         });
+      } else if (shape) {
+        // Spawns, extracts and transits get symbols instead of dots. Extract
+        // names are always shown next to the symbol (placed by declutter()).
+        const size = Math.round((m.radius ?? 6) * (shape === 'spawn' ? 2.6 : 3.2));
+        const label = shape === 'extract' && !compact ? `<span class="ex-name">${escapeHtml(m.title)}</span>` : '';
+        layer = L.marker(toLatLng(m.pos), {
+          icon: L.divIcon({
+            className: `shape-pin shape-${shape}`,
+            html: `${SHAPES[shape](color)}${label}`,
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+          }),
+          riseOnHover: true,
+        });
+        if (label) labelled.push({ id: m.id, layer: layer as L.Marker, prio: m.layer === 'extract-pmc' ? 0 : m.layer === 'extract-shared' ? 1 : 2 });
       } else {
         layer = L.circleMarker(toLatLng(m.pos), {
           radius: m.radius ?? (m.layer === 'container' ? 4 : 6),
@@ -219,6 +256,46 @@
     }
     untrack(applyVisibility);
     untrack(applyFloorFade);
+    scheduleDeclutter();
+  }
+
+  // ---- extract name labels: try right, left, above, below; hide if no room ----
+  let labelled: { id: string; layer: L.Marker; prio: number }[] = [];
+  let declutterQueued = false;
+  function scheduleDeclutter() {
+    if (declutterQueued) return;
+    declutterQueued = true;
+    requestAnimationFrame(() => {
+      declutterQueued = false;
+      declutter();
+    });
+  }
+  function declutter() {
+    if (!lmap) return;
+    const placed: DOMRect[] = [];
+    const hit = (r: DOMRect) => placed.some((p) => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top);
+    // Symbols are obstacles too, so a name never covers another extract.
+    const entries = labelled
+      .filter((e) => lmap!.hasLayer(e.layer))
+      .map((e) => ({ ...e, el: e.layer.getElement() }))
+      .filter((e): e is typeof e & { el: HTMLElement } => !!e.el);
+    for (const e of entries) placed.push(e.el.getBoundingClientRect());
+    // The selected marker's name wins over others.
+    for (const e of entries.sort((a, b) => (a.id === selected ? -1 : a.prio) - (b.id === selected ? -1 : b.prio))) {
+      const lab = e.el.querySelector<HTMLElement>('.ex-name');
+      if (!lab) continue;
+      let ok = false;
+      for (const pos of ['r', 'l', 't', 'b']) {
+        lab.dataset.pos = pos;
+        const r = lab.getBoundingClientRect();
+        if (!hit(r)) {
+          placed.push(r);
+          ok = true;
+          break;
+        }
+      }
+      lab.style.visibility = ok ? '' : 'hidden';
+    }
   }
 
   // ---- fade markers on other floors ----
@@ -252,6 +329,7 @@
       if (visible.has(id)) g.addTo(lmap);
       else g.remove();
     }
+    scheduleDeclutter();
   }
 
   function fitFocus() {
@@ -307,6 +385,7 @@
       if (layer instanceof L.CircleMarker) layer.setStyle({ weight: on ? 3 : 1, color: on ? '#fff' : '#111' });
       else if (layer instanceof L.Marker) layer.getElement()?.classList.toggle('selected', on);
     }
+    scheduleDeclutter();
   });
 </script>
 
@@ -421,6 +500,44 @@
   }
   :global(.quest-pin.selected span) {
     outline: 3px solid #fff;
+  }
+  :global(.shape-pin svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
+  }
+  :global(.shape-pin.selected svg) {
+    filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 2px #fff);
+  }
+  :global(.ex-name) {
+    position: absolute;
+    white-space: nowrap;
+    font: 600 11px/1.2 system-ui, sans-serif;
+    color: #f2ecd9;
+    background: rgba(12, 13, 14, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 1px 5px;
+    border-radius: 3px;
+    pointer-events: none;
+    top: 50%;
+    left: calc(100% + 4px);
+    translate: 0 -50%;
+  }
+  :global(.ex-name[data-pos='l']) {
+    left: auto;
+    right: calc(100% + 4px);
+  }
+  :global(.ex-name[data-pos='t']) {
+    top: auto;
+    bottom: calc(100% + 3px);
+    left: 50%;
+    translate: -50% 0;
+  }
+  :global(.ex-name[data-pos='b']) {
+    top: calc(100% + 3px);
+    left: 50%;
+    translate: -50% 0;
   }
   :global(.map-tip) {
     background: #15171a;

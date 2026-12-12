@@ -16,10 +16,28 @@
   ];
 
   let menu = $state<'bookmarks' | 'cart' | null>(null);
+
+  // The app draws its own title bar (tauri.conf.json: decorations false), so
+  // this header doubles as it: drag on empty space, window buttons on the right.
+  const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  let maximized = $state(false);
+  async function win() {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    return getCurrentWindow();
+  }
+  if (inTauri) {
+    void win().then(async (w) => {
+      maximized = await w.isMaximized();
+      await w.onResized(async () => (maximized = await w.isMaximized()));
+    });
+  }
+  const minimize = async () => (await win()).minimize();
+  const toggleMax = async () => (await win()).toggleMaximize();
+  const close = async () => (await win()).close();
   const section = $derived(router.route.parts[0] ?? '');
 </script>
 
-<header>
+<header data-tauri-drag-region>
   <a class="brand" href="#/">TARKOV<span>COMPANION</span></a>
 
   <nav>
@@ -28,7 +46,7 @@
     {/each}
   </nav>
 
-  <div class="spacer"></div>
+  <div class="spacer" data-tauri-drag-region></div>
 
   <SearchBox />
 
@@ -49,6 +67,24 @@
   <button onclick={() => (menu = menu === 'cart' ? null : 'cart')} class:open={menu === 'cart'}>
     Cart{cart.totalCount ? ` (${cart.totalCount})` : ''}
   </button>
+
+  {#if inTauri}
+    <div class="winctl">
+      <button title="Minimize" aria-label="Minimize" onclick={minimize}>
+        <svg viewBox="0 0 10 10"><path d="M1 5.5h8" /></svg>
+      </button>
+      <button title={maximized ? 'Restore' : 'Maximize'} aria-label="Maximize" onclick={toggleMax}>
+        {#if maximized}
+          <svg viewBox="0 0 10 10"><path d="M2.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-1" /></svg>
+        {:else}
+          <svg viewBox="0 0 10 10"><path d="M1.5 1.5h7v7h-7z" /></svg>
+        {/if}
+      </button>
+      <button class="close" title="Close" aria-label="Close" onclick={close}>
+        <svg viewBox="0 0 10 10"><path d="m1.5 1.5 7 7m0-7-7 7" /></svg>
+      </button>
+    </div>
+  {/if}
 </header>
 
 {#if menu === 'cart'}
@@ -130,5 +166,35 @@
   }
   button.open {
     border-color: var(--accent);
+  }
+  .winctl {
+    display: flex;
+    align-self: stretch;
+    margin: 0 -12px 0 6px;
+  }
+  .winctl button {
+    width: 46px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  .winctl button:hover {
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .winctl button.close:hover {
+    background: #c42b1c;
+    color: #fff;
+  }
+  .winctl svg {
+    width: 10px;
+    height: 10px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
   }
 </style>

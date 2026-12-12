@@ -294,7 +294,7 @@
         <option value="">Not picked yet (route starts at first objective)</option>
         {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
       </select>
-      <p class="muted small">Or click a blue spawn dot on the map once you load in.</p>
+      <p class="muted small">Or click a blue spawn arrow on the map once you load in.</p>
 
       <h4>3. Exfil</h4>
       <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>

@@ -96,8 +96,9 @@
 </div>
 
 {#if open}
+  <button class="scrim" aria-label="Close dossier" onclick={() => router.go(closeHref)}></button>
   {#key open.name}
-    <aside class="panel" transition:fly={{ x: 420, duration: 220 }} aria-label="Dossier">
+    <aside class="panel" transition:fly={{ x: 600, duration: 220 }} aria-label="Dossier">
       <header>
         <div>
           <div class="kicker">Dossier</div>
@@ -108,6 +109,11 @@
       {#if open.poster || open.portrait}
         <img class="poster" src={open.poster ?? open.portrait} alt="" referrerpolicy="no-referrer" />
       {/if}
+      <div class="top">
+      {#if wiki?.photo}
+        <figure class="raidshot"><img src={wiki.photo} alt="{open.name} in raid" referrerpolicy="no-referrer" /><figcaption>In raid · wiki</figcaption></figure>
+      {/if}
+      <div class="side">
       <div class="facts">
         <div><span>Threat</span><b class="threat">{#each Array(5) as _, k}<i class:on={k < open.threat}></i>{/each}</b></div>
         {#if open.health}<div><span>Health</span><b>{open.health} HP</b></div>{/if}
@@ -120,6 +126,8 @@
         {/each}
         {#if open.maps.length === 0}<li class="muted">No spawn data for this mode.</li>{/if}
       </ul>
+      </div>
+      </div>
       {#if wiki}
         {#each wiki.intro as l, i (i)}<p>{l}</p>{/each}
         {#each wiki.sections as s (s.title)}
@@ -325,13 +333,52 @@
     top: var(--header-h);
     right: 0;
     bottom: 0;
-    width: 420px;
+    width: max(460px, 50vw);
     overflow-y: auto;
     background: #141513;
     border-left: 1px solid #3a3a32;
     padding: 14px 16px 20px;
     z-index: 1200;
     box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+  }
+  .scrim {
+    position: fixed;
+    inset: var(--header-h) 0 0 0;
+    z-index: 1199;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.35);
+    cursor: default;
+  }
+  .top {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .side {
+    flex: 1;
+    min-width: 0;
+  }
+  .raidshot {
+    flex: 0 0 auto;
+    width: min(40%, 280px);
+    margin: 12px 0 0;
+    padding: 6px 6px 4px;
+    background: #e6e0cf;
+    rotate: -1.5deg;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  }
+  .raidshot img {
+    display: block;
+    width: 100%;
+  }
+  .raidshot figcaption {
+    color: #333;
+    font-size: 0.68rem;
+    text-align: center;
+    margin-top: 3px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
   .panel header {
     display: flex;

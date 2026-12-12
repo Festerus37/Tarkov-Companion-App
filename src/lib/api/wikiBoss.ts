@@ -10,6 +10,8 @@ const WEEK = 7 * 24 * 3600 * 1000;
 
 export interface WikiBoss {
   url: string;
+  /** In-raid photo from the page's infobox. */
+  photo?: string;
   intro: string[];
   sections: { title: string; lines: string[] }[];
 }
@@ -18,7 +20,7 @@ const KEEP = /biograph|behav|strateg|tactic|follower|guard|location|spawn|note|l
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\[\d*\]/g, '').replace(/\s+/g, ' ').trim();
 
 export async function loadWikiBoss(title: string, force = false): Promise<WikiBoss> {
-  const res = await cached<WikiBoss>(`wikiboss2:${title}`, WEEK, () => fetchBoss(title), force);
+  const res = await cached<WikiBoss>(`wikiboss3:${title}`, WEEK, () => fetchBoss(title), force);
   return res.value;
 }
 
@@ -32,6 +34,9 @@ async function fetchBoss(title: string): Promise<WikiBoss> {
   const doc = new DOMParser().parseFromString(json.parse?.text ?? '', 'text/html');
   const root = doc.querySelector('.mw-parser-output') ?? doc.body;
   const out: WikiBoss = { url: `${WIKI_HOST}/wiki/${encodeURIComponent(page.replace(/ /g, '_'))}`, intro: [], sections: [] };
+  const img = root.querySelector('.va-infobox img, aside img');
+  const raw = img?.getAttribute('data-src') || img?.getAttribute('src') || '';
+  if (/^https:\/\/static\.wikia\.nocookie\.net\//.test(raw)) out.photo = raw.replace(/scale-to-width-down\/\d+/, 'scale-to-width-down/640');
   let cur: { title: string; lines: string[] } | null = null;
   for (const node of Array.from(root.children)) {
     if (node.matches('aside, table, .toc, figure, style, script')) continue;

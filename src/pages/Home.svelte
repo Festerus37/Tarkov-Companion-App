@@ -5,7 +5,6 @@
 
 
   import RegionArt from '../lib/components/RegionArt.svelte';
-  import LootBearArt from '../lib/components/LootBearArt.svelte';
 
   // Tile pictures. Maps/Hideout/portraits: Escape from Tarkov Wiki (CC BY-SA),
   // item pictures: tarkov.dev. Loaded on demand; if offline, a tile falls back
@@ -23,7 +22,6 @@
   ];
   type Tile = { id: string; label: string; note: string; fallback: string; soon?: boolean } & (
     | { kind: 'img'; img: string; pos?: string }
-    | { kind: 'bear' }
     | { kind: 'wall' }
     | { kind: 'art' }
     | { kind: 'board' }
@@ -32,7 +30,7 @@
     { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', kind: 'board', fallback: '/maps/streets-of-tarkov.jpg' },
     { id: 'maps', label: 'Maps', note: 'Extracts, spawns, bosses and quest spots', kind: 'img', img: `${W}/5/54/Map_of_Tarkov.png/revision/latest/scale-to-width-down/640`, pos: '50% 45%', fallback: '/maps/shoreline.jpg' },
     { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests, spawn to exfil', kind: 'art', fallback: '/maps/woods.jpg' },
-    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'bear', fallback: '/maps/interchange.jpg', soon: true },
+    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'img', img: `${W}/2/22/Hideout_Showcase_16.png/revision/latest/scale-to-width-down/640`, pos: '40% 50%', fallback: '/maps/interchange.jpg', soon: true },
     { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees', kind: 'img', img: `${W}/d/d5/Hideout_Showcase_12.png/revision/latest/scale-to-width-down/640`, fallback: '/maps/factory.jpg', soon: true },
     { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', kind: 'wall', fallback: '/maps/reserve.jpg' },
   ];
@@ -61,6 +59,16 @@
     { id: 'bossBoar', name: 'KABAN', x: 75, y: 24, r: 5, stamp: 'EXTREME' },
   ];
   const wallPics = $derived(WALL.map((w) => app.data?.mobs?.[w.id]?.portrait));
+  // A single picture that fails on the board shouldn't swap the whole tile
+  // for the fallback (that's what showed the old Streets shot on first
+  // launch). Try it once more, then leave that polaroid blank.
+  function retry(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    if (img.dataset.retried) return void (img.style.visibility = 'hidden');
+    img.dataset.retried = '1';
+    const src = img.src;
+    setTimeout(() => (img.src = src + (src.includes('?') ? '&' : '?') + 'r=1'), 1200);
+  }
   let broken = $state<Record<string, boolean>>({});
   const fail = (id: string) => () => (broken = { ...broken, [id]: true });
 </script>
@@ -118,8 +126,6 @@
             <img src={t.fallback} alt="" />
           {:else if t.kind === 'img'}
             <img src={t.img} alt="" referrerpolicy="no-referrer" style:object-position={t.pos} onerror={fail(t.id)} />
-          {:else if t.kind === 'bear'}
-            <LootBearArt />
           {:else if t.kind === 'wall'}
             <div class="wall">
               {#each WALL as w, i (w.id)}
@@ -144,7 +150,7 @@
               {#each POLAROIDS as pol (pol.src)}
                 <div class="polaroid" style="left:{pol.x}%;top:{pol.y}%;rotate:{pol.r}deg">
                   <i class="pin"></i>
-                  <img src={pol.src} alt="" referrerpolicy="no-referrer" onerror={fail(t.id)} />
+                  <img src={pol.src} alt="" referrerpolicy="no-referrer" onerror={retry} />
                 </div>
               {/each}
             </div>

@@ -253,6 +253,9 @@ function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<s
       key: itemRef(c, l.key),
       position: pos(l.position),
     })),
+    btrStops: (Array.isArray(m.btrStops) ? m.btrStops : [])
+      .filter((b: Raw) => typeof b.x === 'number')
+      .map((b: Raw) => ({ name: tr(c.mapsEn, b.name), position: { x: b.x, y: b.y ?? 0, z: b.z } })),
     lootContainers: (m.lootContainers ?? []).map((lc: Raw): LootContainerPos => {
       const def = containers[lc.lootContainer];
       return {

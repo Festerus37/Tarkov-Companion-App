@@ -2,6 +2,8 @@
 // PVE and PVP keep fully separate progress, as they are separate characters in game.
 
 import { loadGameData, loadMapConfigs } from '../api/tarkovdev';
+import { wikiTitle } from '../api/wiki';
+import { loadWikiIndex, normMapName, type WikiFacts, type WikiIndex } from '../api/wikiIndex';
 import type { GameData, GameMap, GameMode, Task } from '../api/types';
 import { readJson, writeJson } from './persist';
 
@@ -39,6 +41,8 @@ class AppState {
   progressMsg = $state('');
   savedAt = $state<number | null>(null);
   stale = $state(false);
+  /** Wiki quest facts (loyalty, maps, objectives); null until loaded or if unreachable. */
+  wikiIndex = $state<WikiIndex | null>(null);
   progress = $state<Progress>({ ...emptyProgress(), ...readJson(progressKey(this.mode), {}) });
 
   completedSet = $derived(new Set(this.progress.completed));
@@ -70,6 +74,10 @@ class AppState {
       this.savedAt = res.savedAt;
       this.stale = res.stale;
       this.mapConfigs = configs;
+      // Wiki facts load in the background; until then tarkov.dev's values show.
+      loadWikiIndex(res.data.tasks, force)
+        .then((idx) => token === this.loadToken && (this.wikiIndex = idx))
+        .catch((e) => console.warn('wiki quest index failed', e));
     } catch (e) {
       if (token !== this.loadToken) return;
       this.error = e instanceof Error ? e.message : String(e);
@@ -183,7 +191,39 @@ export const app = new AppState();
 /** Maps a quest's objectives touch, by normalizedName. */
 export const isHiddenMap = (normalizedName: string) => /^ground-zero-(tutorial|21)$/.test(normalizedName);
 
+export function wikiFacts(task: Task): WikiFacts | undefined {
+  const title = wikiTitle(task.wikiLink);
+  return title ? app.wikiIndex?.[title] : undefined;
+}
+
+/**
+ * Maps a quest is on, by normalizedName. Uses the wiki's list when it has one
+ * that matches maps we know (Tomas found it more reliable), else tarkov.dev's.
+ */
 export function questMaps(task: Task): string[] {
+  const wiki = wikiFacts(task)?.maps ?? [];
+  if (wiki.length && app.data) {
+    const byNorm = new Map(app.data.maps.map((m) => [normMapName(m.name), m.normalizedName]));
+    const names = [...new Set(wiki.map((w) => byNorm.get(normMapName(w))).filter((n): n is string => !!n))];
+    if (names.length) return names;
+  }
+  return questMapsDev(task);
+}
+
+/** Maps a quest's objectives have data on (tarkov.dev), plus the wiki's maps. */
+export function questMapsAll(task: Task): string[] {
+  return [...new Set([...questMaps(task), ...questMapsDev(task)])];
+}
+
+/** Loyalty needed: the wiki's level for the quest giver when known, plus other traders' from tarkov.dev. */
+export function questLoyalty(task: Task): { level: number; devLevel: number; others: { trader: string; level: number }[] } {
+  const devLevel = task.traderLevels?.find((r) => r.trader === task.trader.name)?.level ?? 1;
+  const others = (task.traderLevels ?? []).filter((r) => r.trader !== task.trader.name);
+  return { level: wikiFacts(task)?.loyalty ?? devLevel, devLevel, others };
+}
+
+/** tarkov.dev's maps for the quest's objectives, by normalizedName. */
+export function questMapsDev(task: Task): string[] {
   const names = new Set<string>();
   if (task.map) names.add(task.map.normalizedName);
   for (const o of task.objectives) for (const m of o.maps ?? []) names.add(m.normalizedName);

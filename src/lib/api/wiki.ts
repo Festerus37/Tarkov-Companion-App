@@ -16,6 +16,8 @@ export interface WikiImage {
   thumb: string;
   full: string;
   caption: string;
+  /** Shown after this many of the section's lines (keeps pictures under their sub-heading). */
+  at?: number;
 }
 
 export interface WikiSection {
@@ -49,7 +51,7 @@ export function wikiTitle(wikiLink: string | null | undefined): string | null {
 }
 
 export async function loadWikiQuest(title: string, force = false): Promise<WikiQuest> {
-  const res = await cached<WikiQuest>(`wiki1:${title}`, WEEK, () => fetchWikiQuest(title), force);
+  const res = await cached<WikiQuest>(`wiki2:${title}`, WEEK, () => fetchWikiQuest(title), force);
   return res.value;
 }
 
@@ -159,8 +161,12 @@ export function parseQuestHtml(title: string, html: string): WikiQuest {
       continue;
     }
     if (!section) continue;
-    section.images.push(...images(el).filter((i) => !section!.images.some((s) => s.full === i.full)));
-    if (el.tagName === 'UL' || el.tagName === 'OL') section.lines.push(...listLines(el));
+    const at = section.lines.length;
+    section.images.push(...images(el).filter((i) => !section!.images.some((s) => s.full === i.full)).map((i) => ({ ...i, at })));
+    if (/^H[3-6]$/.test(el.tagName)) {
+      const t = clean(el.textContent);
+      if (t) section.lines.push(`### ${t}`);
+    } else if (el.tagName === 'UL' || el.tagName === 'OL') section.lines.push(...listLines(el));
     else if (el.tagName === 'P' || el.tagName === 'DL' || el.tagName === 'BLOCKQUOTE') {
       const t = clean(el.textContent);
       if (t) section.lines.push(t);

@@ -155,6 +155,8 @@ export interface GameMap {
   transits: Transit[] | null;
   locks: Lock[] | null;
   lootContainers: LootContainerPos[] | null;
+  /** Where the BTR (Woods, Streets) stops for passengers and deliveries. */
+  btrStops?: { name: string; position: Pos }[];
 }
 
 export interface GameData {

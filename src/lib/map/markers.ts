@@ -18,12 +18,13 @@ export type LayerId =
   | 'quest'
   | 'route-stop'
   | 'route-alt'
-  | 'cart';
+  | 'cart'
+  | 'btr';
 
 export interface LayerDef {
   id: LayerId;
   label: string;
-  group: 'Extractions' | 'Spawns' | 'Quests' | 'Keys' | 'Loot';
+  group: 'Extractions' | 'Spawns' | 'Quests' | 'Keys' | 'Loot' | 'Transport';
   color: string;
   defaultOn: boolean;
   /** Only used by the Raid Planner; hidden from the Maps page filters. */
@@ -42,6 +43,7 @@ export const LAYERS: LayerDef[] = [
   { id: 'quest', label: 'Quest objectives', group: 'Quests', color: '#f0a030', defaultOn: true },
   { id: 'lock', label: 'Locked doors', group: 'Keys', color: '#d8d8d8', defaultOn: false },
   { id: 'container', label: 'Loot containers', group: 'Loot', color: '#7a6a4f', defaultOn: false },
+  { id: 'btr', label: 'BTR stops', group: 'Transport', color: '#a8c84a', defaultOn: false },
   { id: 'route-stop', label: 'Route stops', group: 'Quests', color: '#f0a030', defaultOn: true, plannerOnly: true },
   { id: 'route-alt', label: 'Other possible spots', group: 'Quests', color: '#8a6a3a', defaultOn: true, plannerOnly: true },
   { id: 'cart', label: 'Cart item spawns', group: 'Loot', color: '#e0e060', defaultOn: true, plannerOnly: true },
@@ -132,6 +134,9 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
       else out.push(spec);
     });
   }
+  (map.btrStops ?? []).forEach((b, i) => {
+    out.push({ id: `btr:${i}`, layer: 'btr', pos: b.position, title: `BTR stop: ${b.name}`, subtitle: 'BTR driver: taxi, deliveries, quest hand-ins' });
+  });
   (map.locks ?? []).forEach((l, i) => {
     if (!l.position) return;
     out.push({

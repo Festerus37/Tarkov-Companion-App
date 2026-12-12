@@ -31,6 +31,11 @@
   const skipped = $derived(new Set((q.skip ?? '').split(',').filter(Boolean)));
   const showCart = $derived(q.cart === '1');
   const showAlts = $derived(q.alts !== '0');
+  // BTR stops: on by default when a tracked quest involves the BTR driver.
+  const btrQuest = $derived(
+    app.progress.tracked.some((id) => app.tasksById.get(id)?.objectives.some((o) => /\bBTR\b/.test(o?.description ?? ''))),
+  );
+  const showBtr = $derived(q.btr ? q.btr === '1' : btrQuest);
 
   function setQuery(patch: Record<string, string | null>) {
     const next: Record<string, string> = { ...router.route.query };
@@ -160,7 +165,9 @@
     ...cartMarkers,
     ...routeMarkers,
   ]);
-  const visible = $derived(new Set<LayerId>(['spawn-pmc', 'extract-pmc', 'extract-shared', 'route-stop', 'route-alt', 'cart']));
+  const visible = $derived(
+    new Set<LayerId>(['spawn-pmc', 'extract-pmc', 'extract-shared', 'route-stop', 'route-alt', 'cart', ...(showBtr ? (['btr'] as LayerId[]) : [])]),
+  );
 
   let focus = $state<string[]>([]);
   let selectedStop = $state<number | null>(null);
@@ -302,6 +309,12 @@
           <input type="checkbox" checked={showCart} onchange={() => setQuery({ cart: showCart ? null : '1' })} />
           Show Cart item spawns{cart.items.length ? ` (${cart.items.length} items)` : ' (cart is empty)'}
         </label>
+        {#if gameMap?.btrStops?.length}
+          <label class="check">
+            <input type="checkbox" checked={showBtr} onchange={() => setQuery({ btr: showBtr ? '0' : '1' })} />
+            Show BTR stops{btrQuest ? ' (a tracked quest needs the BTR)' : ''}
+          </label>
+        {/if}
         {#if showCart && looseState === 'loading'}<p class="muted small">Loading loose loot spawns from tarkov.dev…</p>{/if}
         {#if showCart && looseState === 'error'}<p class="bad small">Couldn't load item spawns: {looseError}</p>{/if}
         {#if showCart && looseLoot && cart.items.length > 0 && cartMarkers.length === 0}

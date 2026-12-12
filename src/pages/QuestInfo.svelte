@@ -7,7 +7,7 @@
   import { loadWikiQuest, wikiTitle, type WikiImage, type WikiQuest } from '../lib/api/wiki';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import { objectivePositions, questMarkers, type LayerId } from '../lib/map/markers';
-  import { app, questMaps } from '../lib/stores/app.svelte';
+  import { app, questLoyalty, questMaps, questMapsAll, wikiFacts } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href } from '../lib/stores/router.svelte';
 
@@ -16,10 +16,12 @@
   const status = $derived(app.questStatus(task));
   const tracked = $derived(app.trackedSet.has(task.id));
   const maps = $derived(questMaps(task).map((n) => app.mapsByName.get(n)).filter((m) => !!m));
+  // Same list the full map view uses (wiki maps plus tarkov.dev's), so ?m= indexes match.
+  const allMaps = $derived(questMapsAll(task).map((n) => app.mapsByName.get(n)).filter((m) => !!m));
 
   // Maps on which this quest has something to draw. Only those get a mini-map.
   const markerMaps = $derived(
-    maps.filter((m) => task.objectives.some((o) => o && objectivePositions(o, m.id).length)),
+    allMaps.filter((m) => task.objectives.some((o) => o && objectivePositions(o, m.id).length)),
   );
   let miniIdx = $state(0);
   const miniMap = $derived(markerMaps[miniIdx] ?? markerMaps[0]);
@@ -27,9 +29,9 @@
   const miniMarkers = $derived(miniMap ? questMarkers([task], miniMap, app.objectiveSet) : []);
   const miniVisible = new Set<LayerId>(['quest']);
   const mapHref = (objectiveId?: string) =>
-    `${href('quests', task.id, 'map')}?m=${miniMap ? maps.indexOf(miniMap) : 0}${objectiveId ? `&o=${objectiveId}` : ''}`;
+    `${href('quests', task.id, 'map')}?m=${miniMap ? allMaps.indexOf(miniMap) : 0}${objectiveId ? `&o=${objectiveId}` : ''}`;
 
-  const hasSpot = (o: Objective) => maps.some((m) => objectivePositions(o, m.id).length);
+  const hasSpot = (o: Objective) => allMaps.some((m) => objectivePositions(o, m.id).length);
 
   // Wiki: dialogue, guide, pictures. Optional; the page works without it.
   let wiki = $state<WikiQuest | null>(null);
@@ -57,9 +59,15 @@
     !bannerFailed && task.taskImageLink ? task.taskImageLink : (wiki?.banner?.thumb ?? null),
   );
 
-  // Loyalty: tarkov.dev's own trader requirement (none means LL1).
-  const ownLL = $derived(task.traderLevels?.find((r) => r.trader === task.trader.name)?.level ?? 1);
-  const otherLL = $derived((task.traderLevels ?? []).filter((r) => r.trader !== task.trader.name));
+  // Loyalty: the wiki's level when known, else tarkov.dev's (none means LL1).
+  const loyalty = $derived(questLoyalty(task));
+
+  // Objectives: the wiki's list reads better; when it differs from tarkov.dev's
+  // we show it first and keep tarkov.dev's steps (the ones the map, planner and
+  // ticks use) underneath.
+  const wikiObjectives = $derived(wikiFacts(task)?.objectives ?? wiki?.objectives ?? []);
+  const devObjectives = $derived(task.objectives.filter(Boolean));
+  const useWikiList = $derived(wikiObjectives.length > 0 && wikiObjectives.length !== devObjectives.length);
 
   const prereqs = $derived(
     task.taskRequirements.filter((r) => r.task).map((r) => ({ req: r, t: app.tasksById.get(r.task!.id) })),
@@ -146,8 +154,14 @@
       {/if}
 
       <h2>Objectives</h2>
+      {#if useWikiList}
+        <ul class="wiki-list">
+          {#each wikiObjectives as w, i (i)}<li>{w}</li>{/each}
+        </ul>
+        <details class="steps">
+          <summary>Trackable steps ({devObjectives.length}): tick these, they drive the map and Raid Planner</summary>
       <ol class="objectives">
-        {#each task.objectives.filter(Boolean) as o (o.id)}
+        {#each devObjectives as o (o.id)}
           {@const done = app.objectiveSet.has(o.id)}
           <li class:done>
             <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title="Objective done" />
@@ -174,11 +188,36 @@
           </li>
         {/each}
       </ol>
-      {#if wiki && wiki.objectives.length && wiki.objectives.length !== task.objectives.length}
-        <details class="wiki-obj">
-          <summary>The wiki lists {wiki.objectives.length} objectives instead of {task.objectives.length}</summary>
-          <ul>{#each wiki.objectives as w, i (i)}<li>{w}</li>{/each}</ul>
         </details>
+      {:else}
+      <ol class="objectives">
+        {#each devObjectives as o (o.id)}
+          {@const done = app.objectiveSet.has(o.id)}
+          <li class:done>
+            <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title="Objective done" />
+            <div class="obj">
+              <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span>
+              {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title="Show on map">⌖ map</a>{/if}
+              {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
+                <div class="muted small">Quest item: {o.questItem.name}</div>
+              {/if}
+              {#each objectiveItems(o) as item, i (i)}
+                <div class="item">
+                  {#if item.iconLink}<img src={item.iconLink} alt="" width="28" height="28" loading="lazy" />{/if}
+                  <span>{o.count && o.__typename === 'TaskObjectiveItem' ? `${o.count}× ` : ''}{item.name}</span>
+                  {#if o.foundInRaid}<span class="tag warn">FIR</span>{/if}
+                  <button class="mini" title="Add to cart" onclick={() => addToCart(o, item)}>+ Cart</button>
+                </div>
+              {/each}
+              {#if o.requiredKeys?.length}
+                <div class="muted small">
+                  Keys: {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
+                </div>
+              {/if}
+            </div>
+          </li>
+        {/each}
+      </ol>
       {/if}
 
       <h2>Rewards</h2>
@@ -194,19 +233,22 @@
 
       {#each wiki?.sections ?? [] as s, si (si)}
         <h2>{s.title}</h2>
-        {#each s.lines as line, i (i)}
-          <p class:li={line.startsWith('•')} class:sub={line.startsWith('  ◦')}>{line.replace(/^(\s*[•◦]\s*)/, '')}</p>
+        {#each [...s.lines, null] as line, i (i)}
+          {@const pics = s.images.filter((img) => (img.at ?? s.lines.length) === i)}
+          {#if pics.length}
+            <div class="gallery">
+              {#each pics as img, k (k)}
+                <button class="pic" onclick={() => (picture = img)} title={img.caption}>
+                  <img src={img.thumb} alt={img.caption} loading="lazy" />
+                  {#if img.caption}<span>{img.caption}</span>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+          {#if line !== null}
+            <p class:li={line.startsWith('•')} class:sub={line.startsWith('  ◦')} class:h3={line.startsWith('### ')}>{line.replace(/^(\s*[•◦]\s*|### )/, '')}</p>
+          {/if}
         {/each}
-        {#if s.images.length}
-          <div class="gallery">
-            {#each s.images as img, i (i)}
-              <button class="pic" onclick={() => (picture = img)} title={img.caption}>
-                <img src={img.thumb} alt={img.caption} loading="lazy" />
-                {#if img.caption}<span>{img.caption}</span>{/if}
-              </button>
-            {/each}
-          </div>
-        {/if}
       {/each}
 
       {#if keys.length}
@@ -280,10 +322,10 @@
           <dd>{task.minPlayerLevel ?? 1}</dd>
           <dt>Loyalty level</dt>
           <dd>
-            {task.trader.name} LL{ownLL}
-            {#each otherLL as r, i (i)}<br />{r.trader} LL{r.level}{/each}
-            {#if wiki?.loyalty && wiki.loyalty !== ownLL}
-              <br /><span class="muted small" title="tarkov.dev and the wiki disagree">wiki says LL{wiki.loyalty}</span>
+            {task.trader.name} LL{loyalty.level}
+            {#each loyalty.others as r, i (i)}<br />{r.trader} LL{r.level}{/each}
+            {#if loyalty.level !== loyalty.devLevel}
+              <br /><span class="muted small" title="The wiki and tarkov.dev disagree; the wiki's value is shown">tarkov.dev says LL{loyalty.devLevel}</span>
             {/if}
           </dd>
           {#if task.kappaRequired || task.lightkeeperRequired}
@@ -430,10 +472,24 @@
     font-size: 0.75rem;
     margin-left: auto;
   }
-  .wiki-obj {
-    margin-top: 8px;
-    font-size: 0.85rem;
+  .wiki-list {
+    margin: 0 0 6px;
+    padding-left: 20px;
+    line-height: 1.6;
+  }
+  .steps {
+    margin-top: 6px;
+    font-size: 0.9rem;
+  }
+  .steps summary {
     color: var(--muted);
+    cursor: pointer;
+    margin-bottom: 4px;
+  }
+  p.h3 {
+    margin: 14px 0 4px;
+    font-weight: 600;
+    color: var(--accent);
   }
   .rewards {
     list-style: none;

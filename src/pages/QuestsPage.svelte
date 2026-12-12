@@ -1,7 +1,7 @@
 <script lang="ts">
   import QuestDetail from './QuestDetail.svelte';
   import QuestInfo from './QuestInfo.svelte';
-  import { app, questMaps, type QuestStatus } from '../lib/stores/app.svelte';
+  import { app, questLoyalty, questMaps, type QuestStatus } from '../lib/stores/app.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import type { Task } from '../lib/api/types';
 
@@ -39,10 +39,8 @@
 
   /** "LL2" for the quest's own trader, "Prapor LL2" when another trader's loyalty is needed. */
   function loyalty(t: Task) {
-    return (t.traderLevels ?? [])
-      .filter((r) => r.level > 1 || r.trader !== t.trader.name)
-      .map((r) => (r.trader === t.trader.name ? `LL${r.level}` : `${r.trader} LL${r.level}`))
-      .join(', ');
+    const l = questLoyalty(t);
+    return [l.level > 1 ? `LL${l.level}` : '', ...l.others.map((r) => `${r.trader} LL${r.level}`)].filter(Boolean).join(', ');
   }
 
   const STATUS_TAG: Record<QuestStatus, string> = {

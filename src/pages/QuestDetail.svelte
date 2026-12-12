@@ -3,14 +3,14 @@
   import type { ItemRef, Objective, Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import { mapMarkers, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
-  import { app, questMaps } from '../lib/stores/app.svelte';
+  import { app, questMapsAll } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
 
   let { task }: { task: Task } = $props();
 
   const status = $derived(app.questStatus(task));
-  const maps = $derived(questMaps(task).map((n) => app.mapsByName.get(n)).filter((m) => !!m));
+  const maps = $derived(questMapsAll(task).map((n) => app.mapsByName.get(n)).filter((m) => !!m));
   // ?m=<map index>&o=<objective id> come from the quest info page.
   let mapIdx = $state(Math.max(0, parseInt(router.route.query.m ?? '0', 10) || 0));
   const gameMap = $derived(maps[mapIdx] ?? maps[0]);

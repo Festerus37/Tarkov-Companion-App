@@ -35,7 +35,7 @@ async function loadSnapshot<T>(file: string): Promise<T | null> {
 }
 
 async function loadLive(mode: GameMode, force: boolean, onProgress?: (msg: string) => void): Promise<LoadResult> {
-  const res = await cached<ModeData>(`data3:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
+  const res = await cached<ModeData>(`data4:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
   return { data: res.value, savedAt: res.savedAt, stale: res.stale };
 }
 

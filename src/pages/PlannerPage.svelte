@@ -11,6 +11,7 @@
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
+  import ExtractPanel from '../lib/components/ExtractPanel.svelte';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
@@ -177,8 +178,19 @@
     selectedStop = null;
   });
 
+  // Extract / transit details slide in over the map.
+  let infoMarker = $state<MarkerSpec | null>(null);
+  $effect(() => {
+    void gameMap?.id;
+    infoMarker = null;
+  });
+  function openExtract(id: string | null | undefined) {
+    if (!id || !gameMap) return;
+    infoMarker = mapMarkers(gameMap).find((m) => m.id === `ex:${id}`) ?? null;
+  }
   function onMarkerClick(m: MarkerSpec) {
-    if (m.layer === 'spawn-pmc') setQuery({ spawn: m.id === spawnId ? null : m.id });
+    if (m.id.startsWith('ex:') || m.id.startsWith('tr:')) infoMarker = infoMarker?.id === m.id ? null : m;
+    else if (m.layer === 'spawn-pmc') setQuery({ spawn: m.id === spawnId ? null : m.id });
     else if (m.id.startsWith('stop:')) {
       selectedStop = +m.id.slice(5);
       document.getElementById(`stop-${selectedStop}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -188,7 +200,7 @@
     selectedStop = i;
     focus = [`stop:${i}`];
   }
-  const selectedId = $derived(selectedStop !== null ? `stop:${selectedStop}` : (spawnId ?? null));
+  const selectedId = $derived(infoMarker ? infoMarker.id : selectedStop !== null ? `stop:${selectedStop}` : (spawnId ?? null));
 
 
   // ---- ticking objectives off during the raid ----
@@ -268,6 +280,9 @@
     {#key gameMap.id}
       <GameMapView map={gameMap} {config} {markers} {visible} {focus} {lines} selected={selectedId} {onMarkerClick} />
     {/key}
+    {#if infoMarker}
+      {#key infoMarker.id}<ExtractPanel map={gameMap} marker={infoMarker} onClose={() => (infoMarker = null)} />{/key}
+    {/if}
 
     <aside class="side">
       <div class="top">
@@ -297,11 +312,14 @@
       <p class="muted small">Or click a blue spawn arrow on the map once you load in.</p>
 
       <h4>3. Exfil</h4>
-      <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
-        <option value="auto">Auto ({requiredExit ? 'quest needs ' + requiredExit.exit.name : 'shortest route'})</option>
-        {#each exits as e, i (e.id + i)}<option value={e.id}>{e.name}</option>{/each}
-      </select>
-      <p class="muted small">Extract conditions (paid, power, co-op) aren't checked. Make sure yours is open.</p>
+      <div class="exrow">
+        <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
+          <option value="auto">Auto ({requiredExit ? 'quest needs ' + requiredExit.exit.name : 'shortest route'})</option>
+          {#each exits as e, i (e.id + i)}<option value={e.id}>{e.name}</option>{/each}
+        </select>
+        <button title="Requirements and pictures of this exfil" disabled={exitChoice === 'auto' && !plan?.exit} onclick={() => openExtract(exitChoice !== 'auto' ? exitChoice : plan?.exit?.id)}>Info</button>
+      </div>
+      <p class="muted small">The route doesn't check extract conditions (paid, power, co-op). Click any extract door on the map to see its requirements.</p>
 
       <div class="opts">
         <label class="check"><input type="checkbox" checked={showAlts} onchange={() => setQuery({ alts: showAlts ? '0' : null })} /> Show other possible spots</label>
@@ -363,7 +381,7 @@
             </li>
           {/each}
           {#if plan.exit}
-            <li class="ends"><span class="num exit">E</span> Exfil: {plan.exit.name}</li>
+            <li class="ends"><span class="num exit">E</span> Exfil: <button class="link" onclick={() => openExtract(plan?.exit?.id)}>{plan.exit.name}</button></li>
           {/if}
         </ol>
       {/if}
@@ -405,6 +423,21 @@
 {/if}
 
 <style>
+  .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline dotted;
+  }
+  .exrow {
+    display: flex;
+    gap: 6px;
+  }
+  .exrow select {
+    flex: 1;
+    min-width: 0;
+  }
   .warn-box {
     border: 1px solid var(--warn);
     color: var(--warn);

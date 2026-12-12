@@ -101,6 +101,7 @@ h3 {
 
 /* Standard info-page layout: big map left, details panel right. */
 .split {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 380px;
   height: calc(100vh - var(--header-h));

@@ -3,6 +3,7 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import MapPicker from '../lib/components/MapPicker.svelte';
+  import ExtractPanel from '../lib/components/ExtractPanel.svelte';
   import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
@@ -103,6 +104,7 @@
     }
     return [...out.values()];
   });
+  const isExtract = (m: MarkerSpec) => m.id.startsWith('ex:') || m.id.startsWith('tr:');
   const selectedTask = $derived(selected?.taskId ? app.tasksById.get(selected.taskId) : undefined);
 </script>
 
@@ -121,10 +123,13 @@
         {visible}
         {focus}
         selected={selected?.id ?? null}
-        onMarkerClick={(m) => (selected = m)}
+        onMarkerClick={(m) => (selected = selected?.id === m.id ? null : m)}
         fadeOtherFloors
       />
     {/key}
+    {#if selected && isExtract(selected)}
+      {#key selected.id}<ExtractPanel map={gameMap} marker={selected} onClose={() => (selected = null)} />{/key}
+    {/if}
 
     <aside class="side">
       <div class="top">
@@ -134,7 +139,7 @@
         <button title={existing ? 'Remove bookmark' : 'Bookmark this map with current filters'} onclick={bookmark}>{existing ? '★' : '☆'}</button>
       </div>
 
-      {#if selected}
+      {#if selected && !isExtract(selected)}
         <div class="selected">
           <div class="sel-head">
             <b>{selected.title}</b>

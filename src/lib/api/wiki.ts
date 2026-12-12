@@ -67,7 +67,7 @@ async function fetchWikiQuest(title: string): Promise<WikiQuest> {
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 /** A wiki image URL, or undefined if it isn't from the wiki's image host. */
-function imageUrls(img: HTMLImageElement): { thumb: string; full: string } | undefined {
+export function imageUrls(img: HTMLImageElement): { thumb: string; full: string } | undefined {
   const link = img.closest('a')?.getAttribute('href') ?? '';
   const src = img.getAttribute('data-src') || img.getAttribute('src') || '';
   const full = link.startsWith(IMG_HOST) ? link : src.startsWith(IMG_HOST) ? src : '';

@@ -10,6 +10,8 @@ import { readJson, writeJson } from './persist';
 export type Faction = 'Any' | 'USEC' | 'BEAR';
 
 export interface Progress {
+  /** Character name (just for display, per mode). */
+  name: string;
   /** Completed quest ids. */
   completed: string[];
   /** Completed objective ids (for partially done quests). */
@@ -22,6 +24,7 @@ export interface Progress {
 }
 
 const emptyProgress = (): Progress => ({
+  name: '',
   completed: [],
   objectives: [],
   tracked: [],
@@ -122,6 +125,10 @@ class AppState {
     this.progress.level = Math.max(1, Math.min(79, Math.round(level) || 1));
     this.saveProgress();
   }
+  setName(name: string) {
+    this.progress.name = name.trim().slice(0, 32);
+    this.saveProgress();
+  }
   setFaction(f: Faction) {
     this.progress.faction = f;
     this.saveProgress();
@@ -129,13 +136,13 @@ class AppState {
 
   /** Wipe: clears quests and objectives, keeps faction and prestige. */
   resetProgress() {
-    this.progress = { ...emptyProgress(), faction: this.progress.faction, prestige: this.progress.prestige };
+    this.progress = { ...emptyProgress(), name: this.progress.name, faction: this.progress.faction, prestige: this.progress.prestige };
     this.saveProgress();
   }
   /** Prestige: same as a reset, but bumps the prestige counter. */
   prestigeUp() {
     const prestige = this.progress.prestige + 1;
-    this.progress = { ...emptyProgress(), faction: this.progress.faction, prestige };
+    this.progress = { ...emptyProgress(), name: this.progress.name, faction: this.progress.faction, prestige };
     this.saveProgress();
   }
 

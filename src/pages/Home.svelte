@@ -3,14 +3,6 @@
   import { href } from '../lib/stores/router.svelte';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
 
-  const counts = $derived.by(() => {
-    const c = { available: 0, completed: 0, locked: 0 };
-    for (const t of app.data?.tasks ?? []) {
-      const s = app.questStatus(t);
-      if (s in c) c[s as keyof typeof c]++;
-    }
-    return c;
-  });
 
   // Pictures are crops of Tomas's own in-game raid screens (public/maps).
   const TILES = [
@@ -31,7 +23,17 @@
       <h1>Tarkov <span>Companion</span></h1>
 
       <div class="profile">
-        <span class="who">{app.mode === 'pve' ? 'PVE' : 'PVP'} character</span>
+        <span class="who">{app.mode === 'pve' ? 'PVE' : 'PVP'}</span>
+        <label class="name">
+          Name
+          <input
+            type="text"
+            placeholder="Character name"
+            maxlength="32"
+            value={app.progress.name ?? ''}
+            onchange={(e) => app.setName(e.currentTarget.value)}
+          />
+        </label>
         <label>Level <input type="number" min="1" max="79" value={app.progress.level} onchange={(e) => app.setLevel(+e.currentTarget.value)} /></label>
         <label>
           Faction
@@ -41,11 +43,22 @@
             <option value="BEAR">BEAR</option>
           </select>
         </label>
-        <span>Prestige <b>{app.progress.prestige}</b></span>
-        <span class="muted">{counts.available} available · {counts.completed} done · {counts.locked} locked</span>
+        <span class="prestige">Prestige <b>{app.progress.prestige}</b></span>
         <span class="grow"></span>
-        <ConfirmButton label="Reset (wipe)" confirmLabel="Click again: wipes all quest progress" onconfirm={() => app.resetProgress()} />
-        <ConfirmButton label="Prestige +1" confirmLabel="Click again: prestige and reset quests" onconfirm={() => app.prestigeUp()} />
+        <ConfirmButton
+          class="big wipe"
+          label="Wipe"
+          sub="Reset all quest progress"
+          confirmLabel="Confirm wipe"
+          onconfirm={() => app.resetProgress()}
+        />
+        <ConfirmButton
+          class="big prestige-btn"
+          label="Prestige {app.progress.prestige + 1}"
+          sub="Reset quests, prestige up"
+          confirmLabel="Confirm prestige"
+          onconfirm={() => app.prestigeUp()}
+        />
       </div>
     </section>
 
@@ -105,16 +118,53 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px 16px;
-    padding: 8px 12px;
+    gap: 10px 18px;
+    padding: 12px 14px;
     background: rgba(22, 24, 26, 0.85);
     border: 1px solid var(--line);
     border-radius: 6px;
     font-size: 0.85rem;
   }
-  .profile :global(button) {
-    font-size: 0.8rem;
-    padding: 3px 8px;
+  .profile :global(button.big) {
+    min-width: 170px;
+    padding: 9px 18px;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border-width: 2px;
+    border-radius: 4px;
+    line-height: 1.1;
+  }
+  .profile :global(button.wipe) {
+    color: #ff8a80;
+    border-color: #8e2b25;
+    background: linear-gradient(180deg, #3a1514, #241010);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  .profile :global(button.wipe:hover),
+  .profile :global(button.wipe.armed) {
+    color: #fff;
+    background: linear-gradient(180deg, #8e2b25, #5a1a16);
+    border-color: #e0524f;
+  }
+  .profile :global(button.prestige-btn) {
+    color: var(--accent);
+    border-color: #6d6243;
+    background: linear-gradient(180deg, #2e2a1d, #1c1a13);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  .profile :global(button.prestige-btn:hover),
+  .profile :global(button.prestige-btn.armed) {
+    color: #111;
+    background: linear-gradient(180deg, #e0d19f, #b5a56f);
+    border-color: var(--accent);
+  }
+  .name input {
+    width: 170px;
+  }
+  .prestige b {
+    color: var(--accent);
   }
   .who {
     color: var(--accent);

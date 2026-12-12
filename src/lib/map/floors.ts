@@ -81,3 +81,25 @@ export function floorOfPos(pos: { x: number; y: number; z: number }, layers: Map
   }
   return '';
 }
+
+/**
+ * The number shown on a floor badge, per floor name ('' = Ground). Uses a
+ * number the map itself puts first in the label (Icebreaker's "-2. Engine
+ * Room"), else counts like a lift: Ground 1, floors above 2, 3, ... (taking
+ * "3rd Floor" at its word), basements -1, -2.
+ */
+export function floorBadges(buttons: FloorButton[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const g = buttons.findIndex((b) => b.name === '');
+  buttons.forEach((b, i) => {
+    const lead = /^\s*(-?\d+)\s*\./.exec(b.label);
+    if (lead) return out.set(b.name, lead[1]);
+    if (i === g) return out.set(b.name, '1');
+    if (i < g) {
+      const n = floorNumber(b.name);
+      return out.set(b.name, n === 100 ? 'R' : String(n ?? g - i + 1));
+    }
+    out.set(b.name, String(-(i - g)));
+  });
+  return out;
+}

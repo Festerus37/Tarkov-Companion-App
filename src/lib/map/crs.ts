@@ -36,3 +36,14 @@ export function configBounds(cfg: MapViewConfig): L.LatLngBounds | undefined {
   const [[x1, z1], [x2, z2]] = cfg.bounds;
   return L.latLngBounds([z1, x1], [z2, x2]);
 }
+
+/**
+ * Where to stretch the SVG artwork. Reserve's SVG covers a different area
+ * than its tiles (svgBounds); using plain bounds shifted the whole drawing
+ * ~20-28 m, which put the Sewer Manhole on the wrong side of the road.
+ */
+export function svgBoundsOf(cfg: MapViewConfig): L.LatLngBounds | undefined {
+  if (!cfg.svgBounds) return configBounds(cfg);
+  const [[x1, z1], [x2, z2]] = cfg.svgBounds;
+  return L.latLngBounds([z1, x1], [z2, x2]);
+}

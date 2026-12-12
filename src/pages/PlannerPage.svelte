@@ -5,7 +5,7 @@
   import { findMapConfig, loadLooseLoot, type LooseLoot } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
-  import MapPicker from '../lib/components/MapPicker.svelte';
+  import LocationSelect from '../lib/components/LocationSelect.svelte';
   import { mapMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
@@ -259,22 +259,7 @@
 </script>
 
 {#if !gameMap}
-  <div class="scroll-page">
-    <h1>Raid Planner</h1>
-    <p class="muted">Pick the map you're about to play. The route uses the quests you track on the Quests page.</p>
-    {#if tracked.length === 0}
-      <p class="warn-box">You aren't tracking any quests yet. <a href={href('quests')}>Track some on the Quests page</a> first.</p>
-    {/if}
-    <MapPicker
-      maps={pickable}
-      href={(m) => href('planner', m.normalizedName)}
-      note={(m) => {
-        const n = trackedCount(m.normalizedName);
-        return `${n} tracked quest${n === 1 ? '' : 's'}`;
-      }}
-      dim={(m) => trackedCount(m.normalizedName) === 0}
-    />
-  </div>
+  <LocationSelect maps={pickable} href={(m) => href('planner', m.normalizedName)} count={(m) => trackedCount(m.normalizedName)} />
 {:else}
   <div class="split">
     {#key gameMap.id}
@@ -437,12 +422,6 @@
   .exrow select {
     flex: 1;
     min-width: 0;
-  }
-  .warn-box {
-    border: 1px solid var(--warn);
-    color: var(--warn);
-    padding: 8px 12px;
-    border-radius: 6px;
   }
   .top {
     display: flex;

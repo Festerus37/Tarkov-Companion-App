@@ -78,6 +78,8 @@
   }
 
   const groups = [...new Set(LAYERS.map((l) => l.group))];
+  // Enemy types that only exist on some maps: listed only where present.
+  const OPTIONAL = new Set<LayerId>(['spawn-cultist', 'spawn-raider', 'spawn-rogue', 'spawn-bd']);
   const currentRoute = $derived(`#/${router.route.raw}`);
   const existing = $derived(bookmarks.list.find((b) => b.route === currentRoute));
   function bookmark() {
@@ -165,7 +167,7 @@
 
       {#each groups as g (g)}
         <h4>{g}</h4>
-        {#each LAYERS.filter((l) => l.group === g) as l (l.id)}
+        {#each LAYERS.filter((l) => l.group === g && ((counts[l.id] ?? 0) > 0 || !OPTIONAL.has(l.id))) as l (l.id)}
           <button class="layer" class:off={!visible.has(l.id)} onclick={() => toggleLayer(l.id)}>
             <span class="dot" style:background={l.color}></span>
             <span class="name">{l.label}</span>

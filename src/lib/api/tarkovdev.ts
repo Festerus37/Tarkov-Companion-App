@@ -84,6 +84,8 @@ export interface MapViewConfig {
   transform?: [number, number, number, number];
   coordinateRotation?: number;
   bounds?: [[number, number], [number, number]];
+  /** Where the SVG artwork sits, when it differs from bounds (Reserve). */
+  svgBounds?: [[number, number], [number, number]];
   heightRange?: [number, number];
   layers?: MapLayerConfig[];
   labels?: { position: [number, number]; text: string; rotation?: number; size?: number }[];

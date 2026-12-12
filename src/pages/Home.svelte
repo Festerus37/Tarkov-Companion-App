@@ -4,16 +4,59 @@
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
 
 
-  // Pictures are crops of Tomas's own in-game raid screens (public/maps).
-  const TILES = [
-    { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', img: '/maps/streets-of-tarkov.jpg' },
-    { id: 'maps', label: 'Maps', note: 'Extracts, spawns, BTR stops and quest spots', img: '/maps/shoreline.jpg' },
-    { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests, spawn to exfil', img: '/maps/woods.jpg' },
-    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', img: '/maps/interchange.jpg', soon: true },
-    { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees', img: '/maps/factory.jpg', soon: true },
-    { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', img: '/maps/reserve.jpg', soon: true },
-  ];
+  import RegionArt from '../lib/components/RegionArt.svelte';
 
+  // Tile pictures. Maps/Hideout/portraits: Escape from Tarkov Wiki (CC BY-SA),
+  // item pictures: tarkov.dev. Loaded on demand; if offline, a tile falls back
+  // to one of Tomas's own raid-screen crops (public/maps).
+  const W = 'https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images';
+  const TRADERS = [
+    `${W}/6/6b/Prapor_Portrait.png`,
+    `${W}/c/c7/Therapist_Portrait.png`,
+    `${W}/0/0a/Skier_Portrait.png`,
+    `${W}/0/08/Peacekeeper_Portrait.png`,
+    `${W}/e/ef/Mechanic_Portrait.png`,
+    `${W}/8/8b/Ragman_Portrait.png`,
+    `${W}/d/d1/Jaeger_Portrait.png`,
+    `${W}/e/ea/Ref_Portrait.png`,
+  ];
+  const BOSSES = [
+    `${W}/a/ac/Killa_Portrait.png`,
+    `${W}/b/b4/Tagilla_Portrait.png`,
+    `${W}/e/e3/Kaban_Portrait.png`,
+    `${W}/d/d3/Kollontay_Portrait.png`,
+    `${W}/3/3f/Shturman_Portrait.png`,
+    `${W}/2/23/Sanitar_Portrait.png`,
+  ];
+  const A = 'https://assets.tarkov.dev';
+  const ITEMS = [
+    '5c0530ee86f774697952d952', // LEDX
+    '57347ca924597744596b4e71', // graphics card
+    '59faff1d86f7746c51718c9c', // bitcoin
+    '5c12620d86f7743f8b198b72', // Tetriz
+    '5bc9bc53d4351e00367fbcee', // golden rooster
+    '59faf7ca86f7740dbe19f6c2', // Roler
+    '5c05308086f7746b2101e90b', // Virtex
+    '5d0378d486f77420421a5ff4', // military power filter
+    '544fb45d4bdc2dee738b4568', // Salewa
+    '5c12613b86f7743bbe2c3f76', // intelligence folder
+  ].map((id) => `${A}/${id}-512.webp`);
+
+  type Tile = { id: string; label: string; note: string; fallback: string; soon?: boolean } & (
+    | { kind: 'img'; img: string; pos?: string }
+    | { kind: 'grid'; pics: string[]; cls: string }
+    | { kind: 'art' }
+  );
+  const TILES: Tile[] = [
+    { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', kind: 'grid', pics: TRADERS, cls: 'traders', fallback: '/maps/streets-of-tarkov.jpg' },
+    { id: 'maps', label: 'Maps', note: 'Extracts, spawns, bosses and quest spots', kind: 'img', img: `${W}/5/54/Map_of_Tarkov.png/revision/latest/scale-to-width-down/640`, pos: '50% 45%', fallback: '/maps/shoreline.jpg' },
+    { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests, spawn to exfil', kind: 'art', fallback: '/maps/woods.jpg' },
+    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'grid', pics: ITEMS, cls: 'items', fallback: '/maps/interchange.jpg', soon: true },
+    { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees', kind: 'img', img: `${W}/d/d5/Hideout_Showcase_12.png/revision/latest/scale-to-width-down/640`, fallback: '/maps/factory.jpg', soon: true },
+    { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', kind: 'grid', pics: BOSSES, cls: 'bosses', fallback: '/maps/reserve.jpg', soon: true },
+  ];
+  let broken = $state<Record<string, boolean>>({});
+  const fail = (id: string) => () => (broken = { ...broken, [id]: true });
 </script>
 
 <div class="scroll-page home">
@@ -65,7 +108,17 @@
     <div class="tiles">
       {#each TILES as t (t.id)}
         <a class="tile" class:soon={t.soon} href={href(t.id)}>
-          <img src={t.img} alt="" />
+          {#if broken[t.id]}
+            <img src={t.fallback} alt="" />
+          {:else if t.kind === 'img'}
+            <img src={t.img} alt="" referrerpolicy="no-referrer" style:object-position={t.pos} onerror={fail(t.id)} />
+          {:else if t.kind === 'grid'}
+            <div class="pics {t.cls}">
+              {#each t.pics as p (p)}<img src={p} alt="" referrerpolicy="no-referrer" loading="lazy" onerror={fail(t.id)} />{/each}
+            </div>
+          {:else}
+            <svg class="art" viewBox="200 120 900 560" preserveAspectRatio="xMidYMid slice"><RegionArt id="home" /></svg>
+          {/if}
           <div class="shade"></div>
           <div class="text">
             <h2>{t.label}{#if t.soon}<span class="badge">Planned</span>{/if}</h2>
@@ -78,7 +131,7 @@
     <p class="muted small foot">
       Data from tarkov.dev, updated {app.savedAt ? new Date(app.savedAt).toLocaleString() : 'never'}.
       <button class="link" onclick={() => app.load(true)} disabled={app.loading}>{app.loading ? 'Refreshing…' : 'Refresh now'}</button>
-      · Quest guides from the Escape from Tarkov Wiki (CC BY-SA).
+      · Quest guides and tile pictures from the Escape from Tarkov Wiki (CC BY-SA), item pictures from tarkov.dev.
     </p>
   </div>
 </div>
@@ -86,10 +139,21 @@
 <style>
   .home {
     padding: 0;
-    /* A dim, blurred raid screen behind everything keeps the game's mood without getting in the way. */
+    position: relative;
+  }
+  /* A dim raid screen behind everything keeps the game's mood without getting
+     in the way. Fixed to the window, so it fills it at any size. */
+  .home::before {
+    content: '';
+    position: fixed;
+    inset: var(--header-h) 0 0 0;
     background:
-      linear-gradient(180deg, rgba(14, 15, 16, 0.55) 0%, rgba(14, 15, 16, 0.92) 340px, var(--bg) 520px),
-      url('/maps/lighthouse.jpg') center top / cover no-repeat;
+      radial-gradient(ellipse at 30% 20%, rgba(14, 15, 16, 0.35) 0%, rgba(14, 15, 16, 0.78) 70%, rgba(14, 15, 16, 0.9) 100%),
+      url('/maps/lighthouse.jpg') center / cover no-repeat;
+    pointer-events: none;
+  }
+  .wrap {
+    position: relative;
   }
   .wrap {
     max-width: 1280px;
@@ -244,11 +308,58 @@
   .tile:hover {
     border-color: var(--accent);
   }
-  .tile:hover img {
+  .tile:hover img,
+  .tile:hover .art {
     transform: scale(1.04);
   }
+  .pics {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    background: #101213;
+  }
+  .pics img {
+    position: static;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .pics.traders {
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+  }
+  .pics.bosses {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+  }
+  .pics.bosses img {
+    object-position: 50% 25%;
+  }
+  /* Loot: items laid out on a stash grid. */
+  .pics.items {
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 1px;
+    padding: 10px 10px 40px;
+    background:
+      linear-gradient(#1c1f20, #121415);
+  }
+  .pics.items img {
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 6%;
+    box-sizing: border-box;
+  }
+  .art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.25s ease;
+  }
   .tile.soon img {
-    filter: grayscale(0.6) brightness(0.75);
+    filter: grayscale(0.5) brightness(0.75);
   }
   .foot {
     margin-top: 20px;

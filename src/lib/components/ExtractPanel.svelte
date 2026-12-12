@@ -11,8 +11,9 @@
   let { map, marker, onClose }: { map: GameMap; marker: MarkerSpec; onClose: () => void } = $props();
 
   const isTransit = $derived(marker.id.startsWith('tr:'));
-  const extract = $derived(marker.id.startsWith('ex:') ? map.extracts?.find((e) => `ex:${e.id}` === marker.id) : undefined);
-  const transit = $derived(isTransit ? map.transits?.find((t) => `tr:${t.id}` === marker.id) : undefined);
+  const baseId = $derived(marker.id.split('~')[0]);
+  const extract = $derived(marker.id.startsWith('ex:') ? map.extracts?.find((e) => `ex:${e.id}` === baseId && (e.faction ?? '').toLowerCase() === (marker.layer === 'extract-scav' ? 'scav' : (e.faction ?? '').toLowerCase())) ?? map.extracts?.find((e) => `ex:${e.id}` === baseId) : undefined);
+  const transit = $derived(isTransit ? map.transits?.find((t) => `tr:${t.id}` === marker.id.split('~')[0]) : undefined);
   const page = $derived(mapWikiPage(map.wiki));
 
   let wiki = $state<WikiMapExtracts | null>(null);

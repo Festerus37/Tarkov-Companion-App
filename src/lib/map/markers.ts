@@ -3,6 +3,7 @@
 // (route = ordered list of these same markers).
 
 import type { GameMap, Objective, Pos, Task } from '../api/types';
+import { heightFinder, marketFixFor, near, sameName, toPos, type MarketSpawnLayer, type MPoint } from './marketFixes';
 
 export type LayerId =
   | 'extract-pmc'
@@ -13,6 +14,10 @@ export type LayerId =
   | 'spawn-scav'
   | 'spawn-boss'
   | 'spawn-sniper'
+  | 'spawn-cultist'
+  | 'spawn-raider'
+  | 'spawn-rogue'
+  | 'spawn-bd'
   | 'lock'
   | 'container'
   | 'quest'
@@ -39,6 +44,10 @@ export const LAYERS: LayerDef[] = [
   { id: 'spawn-pmc', label: 'PMC spawns', group: 'Spawns', color: '#66b3ff', defaultOn: true },
   { id: 'spawn-scav', label: 'Scav spawns', group: 'Spawns', color: '#9aa0a6', defaultOn: false },
   { id: 'spawn-sniper', label: 'Sniper scavs', group: 'Spawns', color: '#c9a76b', defaultOn: false },
+  { id: 'spawn-cultist', label: 'Cultists', group: 'Spawns', color: '#b98ae6', defaultOn: false },
+  { id: 'spawn-raider', label: 'Raiders', group: 'Spawns', color: '#e8893a', defaultOn: false },
+  { id: 'spawn-rogue', label: 'Rogues', group: 'Spawns', color: '#d9577f', defaultOn: false },
+  { id: 'spawn-bd', label: 'Black Division', group: 'Spawns', color: '#8f9c4a', defaultOn: false },
   { id: 'spawn-boss', label: 'Boss spawns', group: 'Spawns', color: '#e0524f', defaultOn: false },
   { id: 'quest', label: 'Quest objectives', group: 'Quests', color: '#f0a030', defaultOn: true },
   { id: 'lock', label: 'Locked doors', group: 'Keys', color: '#d8d8d8', defaultOn: false },
@@ -71,7 +80,21 @@ export interface MarkerSpec {
   badge?: string;
   /** Circle radius override for plain (non-badge) markers. */
   radius?: number;
+  /** Text always shown beside the symbol (boss names). */
+  label?: string;
+  /** Height unknown (market gave x/z only): never fade it as "another floor". */
+  anyFloor?: boolean;
 }
+
+const MARKET_LAYER: Record<MarketSpawnLayer, LayerId> = {
+  pmc: 'spawn-pmc',
+  scav: 'spawn-scav',
+  sniper: 'spawn-sniper',
+  cultist: 'spawn-cultist',
+  raider: 'spawn-raider',
+  rogue: 'spawn-rogue',
+  bd: 'spawn-bd',
+};
 
 export interface MapLine {
   points: Pos[];
@@ -84,56 +107,106 @@ const has = (arr: string[] | null | undefined, v: string) => !!arr?.some((x) => 
 
 export function mapMarkers(map: GameMap): MarkerSpec[] {
   const out: MarkerSpec[] = [];
+  const fix = marketFixFor(map);
+  const heightAt = heightFinder(map);
+  const usedIds = new Set<string>();
+  // tarkov.dev reuses one id for the PMC and scav side of some extracts.
+  const uniqueId = (id: string) => {
+    let u = id;
+    for (let n = 2; usedIds.has(u); n++) u = `${id}~${n}`;
+    usedIds.add(u);
+    return u;
+  };
+  const layerOf = (faction: string | null | undefined): LayerId => {
+    const f = (faction ?? '').toLowerCase();
+    return f === 'pmc' ? 'extract-pmc' : f === 'scav' ? 'extract-scav' : 'extract-shared';
+  };
+  const hidden = (name: string | null, faction: string | null, pos: Pos) =>
+    (fix?.hideExtracts ?? []).some((h) =>
+      Array.isArray(h)
+        ? sameName(h[0], name) && (h[1] === null || h[1] === (faction ?? '').toLowerCase())
+        : near(pos, h.near) && (!h.faction || h.faction === (faction ?? '').toLowerCase()),
+    );
   for (const e of map.extracts ?? []) {
-    if (!e.position) continue;
-    const f = (e.faction ?? '').toLowerCase();
-    const layer: LayerId = f === 'pmc' ? 'extract-pmc' : f === 'scav' ? 'extract-scav' : 'extract-shared';
-    out.push({
-      id: `ex:${e.id}`,
+    if (!e.position || hidden(e.name, e.faction, e.position)) continue;
+    const moved = fix?.moveExtracts?.find((m) => sameName(m.name, e.name));
+    const pos = moved ? toPos(moved.p, heightAt) : e.position;
+    const layer = layerOf(e.faction);
+    const spec: MarkerSpec = {
+      id: uniqueId(`ex:${e.id}`),
       layer,
-      pos: e.position,
-      outline: e.outline ?? undefined,
+      pos,
+      outline: moved ? undefined : (e.outline ?? undefined),
       title: e.name ?? 'Extract',
       subtitle: `${e.faction ?? 'Shared'} extract`,
-    });
+    };
+    out.push(spec);
+    if (layer !== 'extract-scav' && fix?.alsoScav?.some((n) => sameName(n, e.name))) {
+      out.push({ ...spec, id: uniqueId(`ex:${e.id}`), layer: 'extract-scav', subtitle: 'Scav extract (also PMC)' });
+    }
   }
-  for (const t of map.transits ?? []) {
-    if (!t.position) continue;
+  (fix?.addExtracts ?? []).forEach((a, i) => {
     out.push({
-      id: `tr:${t.id}`,
+      id: uniqueId(`ex:market-${i}`),
+      layer: layerOf(a.faction),
+      pos: toPos(a.p, heightAt),
+      title: a.name,
+      subtitle: `${a.faction === 'shared' ? 'Shared' : a.faction} extract (from tarkov.market; missing on tarkov.dev)`,
+    });
+  });
+  for (const t of map.transits ?? []) {
+    if (!t.position || fix?.hideTransits?.some((h) => near(t.position, h))) continue;
+    out.push({
+      id: uniqueId(`tr:${t.id}`),
       layer: 'transit',
       pos: t.position,
       title: t.description ?? `Transit to ${t.map?.name ?? '?'}`,
       subtitle: t.conditions ?? undefined,
     });
   }
+
+  // Spawns: market's list replaces tarkov.dev's for every layer it covers.
+  const replaced = new Set<LayerId>();
+  for (const [k, pts] of Object.entries(fix?.spawns ?? {}) as [MarketSpawnLayer, MPoint[] | undefined][]) {
+    const layer = MARKET_LAYER[k];
+    replaced.add(layer);
+    (pts ?? []).forEach((p, i) => {
+      out.push({ id: `mk:${k}:${i}`, layer, pos: toPos(p, heightAt), anyFloor: p.length < 3, title: layerById[layer].label.replace(/s$/, ''), subtitle: 'Position from tarkov.market' });
+    });
+  }
+  if (fix?.bosses) {
+    replaced.add('spawn-boss');
+    fix.bosses.forEach((b, i) => {
+      out.push({
+        id: `mk:boss:${i}`,
+        layer: 'spawn-boss',
+        pos: toPos(b.p, heightAt),
+        anyFloor: b.p.length < 3,
+        title: b.boss ? `Boss: ${b.boss.replace(/\?$/, '')}` : 'Boss spawn (boss unknown)',
+        subtitle: b.boss?.endsWith('?') ? 'Our best guess, not confirmed yet' : (b.note ?? (b.boss ? undefined : 'tarkov.market shows a boss here; which one is still unknown')),
+        label: b.boss ? b.boss.replace(/ \(.*\)/, '') : 'Unknown boss',
+      });
+    });
+  }
+  const fromDev: MarkerSpec[] = [];
   (map.spawns ?? []).forEach((s, i) => {
+    if (!s?.position) return;
     let layer: LayerId | null = null;
     if (has(s.categories, 'boss')) layer = 'spawn-boss';
-    else if (has(s.categories, 'sniper')) layer = 'spawn-sniper';
+    // Ground Zero tags its PMC spawns "player/sniper": a player spawn is a PMC spawn.
     else if (has(s.categories, 'player') && (has(s.sides, 'pmc') || has(s.sides, 'all'))) layer = 'spawn-pmc';
+    else if (has(s.categories, 'sniper')) layer = 'spawn-sniper';
     else if (has(s.categories, 'bot') || has(s.sides, 'scav')) layer = 'spawn-scav';
-    if (!layer) return;
-    out.push({
+    if (!layer || replaced.has(layer)) return;
+    fromDev.push({
       id: `sp:${i}`,
       layer,
       pos: s.position,
-      title: s.zoneName ?? layerById[layer].label,
+      title: layer === 'spawn-boss' ? 'Boss / guard / raider spawn' : (s.zoneName ?? layerById[layer].label),
       subtitle: [s.sides?.join('/'), s.categories?.join('/')].filter(Boolean).join(' · '),
     });
   });
-  // Some maps (seen on Ground Zero) tag their PMC spawns differently. If the
-  // strict rule found none, accept any non-boss, non-sniper spawn usable by PMCs.
-  if (!out.some((m) => m.layer === 'spawn-pmc')) {
-    (map.spawns ?? []).forEach((s, i) => {
-      if (!s?.position || has(s.categories, 'boss') || has(s.categories, 'sniper')) return;
-      if (!(has(s.sides, 'pmc') || has(s.sides, 'all') || has(s.categories, 'player'))) return;
-      const existing = out.findIndex((m) => m.id === `sp:${i}`);
-      const spec: MarkerSpec = { id: `sp:${i}`, layer: 'spawn-pmc', pos: s.position, title: s.zoneName ?? 'PMC spawn', subtitle: [s.sides?.join('/'), s.categories?.join('/')].filter(Boolean).join(' · ') };
-      if (existing >= 0) out[existing] = spec;
-      else out.push(spec);
-    });
-  }
+  out.push(...fromDev);
   (map.btrStops ?? []).forEach((b, i) => {
     out.push({ id: `btr:${i}`, layer: 'btr', pos: b.position, title: `BTR stop: ${b.name}`, subtitle: 'BTR driver: taxi, deliveries, quest hand-ins' });
   });

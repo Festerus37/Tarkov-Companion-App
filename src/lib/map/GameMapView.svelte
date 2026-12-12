@@ -7,8 +7,8 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import type { GameMap } from '../api/types';
   import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
-  import { configBounds, makeCrs, toLatLng } from './crs';
-  import { floorOfPos, orderFloors } from './floors';
+  import { configBounds, makeCrs, toLatLng, svgBoundsOf } from './crs';
+  import { floorBadges, floorOfPos, orderFloors } from './floors';
   import { layerById, type LayerId, type MapLine, type MarkerSpec } from './markers';
 
   interface Props {
@@ -93,7 +93,7 @@
         const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
         svgEl = doc.documentElement as unknown as SVGSVGElement;
         svgEl.setAttribute('preserveAspectRatio', 'none');
-        L.svgOverlay(svgEl, bounds, { interactive: false, className: 'map-base', pane: 'base' }).addTo(lmap);
+        L.svgOverlay(svgEl, svgBoundsOf(config) ?? bounds, { interactive: false, className: 'map-base', pane: 'base' }).addTo(lmap);
         applySvgFloor();
       } else if (config.tilePath) {
         baseTiles = L.tileLayer(config.tilePath, {
@@ -164,8 +164,9 @@
     }
   }
 
-  type Shape = 'spawn' | 'extract' | 'transit';
+  type Shape = 'spawn' | 'extract' | 'transit' | 'boss';
   function shapeFor(layer: LayerId): Shape | null {
+    if (layer === 'spawn-boss') return 'boss';
     if (layer.startsWith('spawn-')) return 'spawn';
     if (layer.startsWith('extract-')) return 'extract';
     if (layer === 'transit') return 'transit';
@@ -178,6 +179,9 @@
     // Open door with a frame.
     extract: (c) =>
       `<svg viewBox="0 0 20 20"><rect x="2.5" y="1" width="15" height="18" rx="1.5" fill="#111"/><path d="M5 3.2h10V18H5Z" fill="#26282b"/><path d="M5 3.2 12.5 5v14.2L5 18Z" fill="${c}"/><circle cx="10.6" cy="11.4" r="1.1" fill="#111"/></svg>`,
+    // Our own skull: rounded cranium, two eye holes, nose notch, teeth.
+    boss: (c) =>
+      `<svg viewBox="0 0 20 20"><path d="M10 1.2c-4.6 0-7.6 3.1-7.6 7.2 0 2.3 1 3.9 2.6 4.9v2.4c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-2.4c1.6-1 2.6-2.6 2.6-4.9 0-4.1-3-7.2-7.6-7.2Z" fill="${c}" stroke="#111" stroke-width="1.2"/><ellipse cx="6.9" cy="8.9" rx="1.9" ry="2.1" fill="#111"/><ellipse cx="13.1" cy="8.9" rx="1.9" ry="2.1" fill="#111"/><path d="M10 11.2 8.9 13.2h2.2Z" fill="#111"/><path d="M7.6 14.6v2.3M10 14.6v2.3M12.4 14.6v2.3" stroke="#111" stroke-width="1"/></svg>`,
     // Double chevron, like the in-game transit sign.
     transit: (c) =>
       `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="${c}" stroke="#111" stroke-width="1.3"/><path d="m5 5.5 4.5 4.5L5 14.5M10.5 5.5 15 10l-4.5 4.5" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -224,19 +228,23 @@
         });
       } else if (shape) {
         // Spawns, extracts and transits get symbols instead of dots. Extract
-        // names are always shown next to the symbol (placed by declutter()).
-        const size = Math.round((m.radius ?? 6) * (shape === 'spawn' ? 2.6 : 3.2));
-        const label = shape === 'extract' && !compact ? `<span class="ex-name">${escapeHtml(m.title)}</span>` : '';
+        // names (in their type's colour) and boss names are always shown next
+        // to the symbol (placed by declutter()).
+        const size = Math.round((m.radius ?? 6) * (shape === 'spawn' ? 2.6 : shape === 'boss' ? 3 : 3.2));
+        const text = shape === 'extract' ? m.title : shape === 'boss' ? m.label : undefined;
+        const label = text && !compact ? `<span class="ex-name${shape === 'boss' ? ' boss-name' : ''}" style="color:${color}">${escapeHtml(text)}</span>` : '';
+        // Floor badge for extracts and transits on another floor (see applyFloorFade).
+        const badge = (shape === 'extract' || shape === 'transit') && floors.length ? `<span class="fl-badge" style="border-color:${color}"></span>` : '';
         layer = L.marker(toLatLng(m.pos), {
           icon: L.divIcon({
             className: `shape-pin shape-${shape}`,
-            html: `${SHAPES[shape](color)}${label}`,
+            html: `${SHAPES[shape](color)}${label}${badge}`,
             iconSize: [size, size],
             iconAnchor: [size / 2, size / 2],
           }),
           riseOnHover: true,
         });
-        if (label) labelled.push({ id: m.id, layer: layer as L.Marker, prio: m.layer === 'extract-pmc' ? 0 : m.layer === 'extract-shared' ? 1 : 2 });
+        if (label) labelled.push({ id: m.id, layer: layer as L.Marker, prio: m.layer === 'extract-pmc' ? 0 : m.layer === 'extract-shared' ? 1 : m.layer === 'spawn-boss' ? 3 : 2 });
       } else {
         layer = L.circleMarker(toLatLng(m.pos), {
           radius: m.radius ?? (m.layer === 'container' ? 4 : 6),
@@ -302,14 +310,28 @@
   const floorById = $derived.by(() => {
     const out = new Map<string, string>();
     const layers = config?.layers ?? [];
-    if (!fadeOtherFloors || !layers.length) return out;
-    for (const m of markers) out.set(m.id, floorOfPos(m.pos, layers));
+    if (!layers.length) return out;
+    for (const m of markers) out.set(m.id, m.anyFloor ? '*' : floorOfPos(m.pos, layers));
     return out;
   });
 
+  const badgeText = $derived(floorBadges(floors));
+  const keepsOpacity = (id: string) => id.startsWith('ex:') || id.startsWith('tr:');
+
   function applyFloorFade() {
     for (const [id, layer] of byId) {
-      const on = !fadeOtherFloors || (floorById.get(id) ?? '') === floor;
+      const mf = floorById.get(id) ?? '';
+      // Extracts and transits stay fully visible and say which floor they are on.
+      if (keepsOpacity(id) && layer instanceof L.Marker) {
+        const el = layer.getElement()?.querySelector<HTMLElement>('.fl-badge');
+        if (el) {
+          el.textContent = badgeText.get(mf) ?? '';
+          el.style.display = floors.length && mf !== floor ? '' : 'none';
+        }
+        layer.setOpacity(1);
+        continue;
+      }
+      const on = !fadeOtherFloors || mf === floor || mf === '*';
       const o = on ? 1 : 0.22;
       if (layer instanceof L.CircleMarker) layer.setStyle({ opacity: o, fillOpacity: on ? 0.95 : 0.2 });
       else if (layer instanceof L.Marker) layer.setOpacity(o);
@@ -329,6 +351,7 @@
       if (visible.has(id)) g.addTo(lmap);
       else g.remove();
     }
+    untrack(applyFloorFade);
     scheduleDeclutter();
   }
 
@@ -538,6 +561,25 @@
     top: calc(100% + 3px);
     left: 50%;
     translate: -50% 0;
+  }
+  :global(.boss-name) {
+    font-weight: 700;
+  }
+  :global(.fl-badge) {
+    position: absolute;
+    right: -7px;
+    top: -7px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 2px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    border: 1.5px solid;
+    background: #111;
+    color: #fff;
+    font: 700 9px/11px system-ui, sans-serif;
+    text-align: center;
+    pointer-events: none;
   }
   :global(.map-tip) {
     background: #15171a;

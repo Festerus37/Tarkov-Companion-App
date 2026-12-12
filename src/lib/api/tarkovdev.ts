@@ -21,6 +21,7 @@ export interface Snapshot {
   mode: GameMode;
   maps: GameMap[];
   tasks: Task[];
+  mobs?: GameData['mobs'];
 }
 
 /** Data bundled into the installer at build time (scripts/fetch-snapshot.ts). */
@@ -35,7 +36,7 @@ async function loadSnapshot<T>(file: string): Promise<T | null> {
 }
 
 async function loadLive(mode: GameMode, force: boolean, onProgress?: (msg: string) => void): Promise<LoadResult> {
-  const res = await cached<ModeData>(`data4:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
+  const res = await cached<ModeData>(`data5:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
   return { data: res.value, savedAt: res.savedAt, stale: res.stale };
 }
 
@@ -55,7 +56,7 @@ async function loadGameDataRaw(mode: GameMode, force: boolean, onProgress?: (msg
     const snap = await loadSnapshot<Snapshot>(`${mode}.json`);
     if (!snap?.tasks?.length) throw err;
     console.warn('tarkov.dev unreachable, using bundled snapshot', err);
-    return { data: { maps: snap.maps, tasks: snap.tasks }, savedAt: snap.generatedAt, stale: true };
+    return { data: { maps: snap.maps, tasks: snap.tasks, mobs: snap.mobs }, savedAt: snap.generatedAt, stale: true };
   }
 }
 

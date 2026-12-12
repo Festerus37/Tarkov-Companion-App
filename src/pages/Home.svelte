@@ -5,6 +5,7 @@
 
 
   import RegionArt from '../lib/components/RegionArt.svelte';
+  import LootBearArt from '../lib/components/LootBearArt.svelte';
 
   // Tile pictures. Maps/Hideout/portraits: Escape from Tarkov Wiki (CC BY-SA),
   // item pictures: tarkov.dev. Loaded on demand; if offline, a tile falls back
@@ -20,31 +21,10 @@
     `${W}/d/d1/Jaeger_Portrait.png`,
     `${W}/e/ea/Ref_Portrait.png`,
   ];
-  const BOSSES = [
-    `${W}/a/ac/Killa_Portrait.png`,
-    `${W}/b/b4/Tagilla_Portrait.png`,
-    `${W}/e/e3/Kaban_Portrait.png`,
-    `${W}/d/d3/Kollontay_Portrait.png`,
-    `${W}/3/3f/Shturman_Portrait.png`,
-    `${W}/2/23/Sanitar_Portrait.png`,
-  ];
-  const A = 'https://assets.tarkov.dev';
-  const ITEMS = [
-    '5c0530ee86f774697952d952', // LEDX
-    '57347ca924597744596b4e71', // graphics card
-    '59faff1d86f7746c51718c9c', // bitcoin
-    '5c12620d86f7743f8b198b72', // Tetriz
-    '5bc9bc53d4351e00367fbcee', // golden rooster
-    '59faf7ca86f7740dbe19f6c2', // Roler
-    '5c05308086f7746b2101e90b', // Virtex
-    '5d0378d486f77420421a5ff4', // military power filter
-    '544fb45d4bdc2dee738b4568', // Salewa
-    '5c12613b86f7743bbe2c3f76', // intelligence folder
-  ].map((id) => `${A}/${id}-512.webp`);
-
   type Tile = { id: string; label: string; note: string; fallback: string; soon?: boolean } & (
     | { kind: 'img'; img: string; pos?: string }
-    | { kind: 'grid'; pics: string[]; cls: string }
+    | { kind: 'bear' }
+    | { kind: 'wall' }
     | { kind: 'art' }
     | { kind: 'board' }
   );
@@ -52,9 +32,9 @@
     { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', kind: 'board', fallback: '/maps/streets-of-tarkov.jpg' },
     { id: 'maps', label: 'Maps', note: 'Extracts, spawns, bosses and quest spots', kind: 'img', img: `${W}/5/54/Map_of_Tarkov.png/revision/latest/scale-to-width-down/640`, pos: '50% 45%', fallback: '/maps/shoreline.jpg' },
     { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests, spawn to exfil', kind: 'art', fallback: '/maps/woods.jpg' },
-    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'grid', pics: ITEMS, cls: 'items', fallback: '/maps/interchange.jpg', soon: true },
+    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'bear', fallback: '/maps/interchange.jpg', soon: true },
     { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees', kind: 'img', img: `${W}/d/d5/Hideout_Showcase_12.png/revision/latest/scale-to-width-down/640`, fallback: '/maps/factory.jpg', soon: true },
-    { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', kind: 'grid', pics: BOSSES, cls: 'bosses', fallback: '/maps/reserve.jpg', soon: true },
+    { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', kind: 'wall', fallback: '/maps/reserve.jpg' },
   ];
   // Quests tile: a trader's task board. Polaroids of the traders pinned next
   // to task notes, joined with red string. Positions in % of the tile.
@@ -72,6 +52,15 @@
   ];
   // Pin points (% of tile) the string runs through.
   const STRING = '10,14 30,46 47,12 62,10 84,16 72,50 46,54 8,58';
+  // Enemies tile: a slice of the Enemies page's intel wall. Photos come from
+  // tarkov.dev at runtime, like on the page itself.
+  const WALL = [
+    { id: 'bossKilla', name: 'KILLA', x: 3, y: 10, r: -5, stamp: 'ELIMINATE' },
+    { id: 'bossKnight', name: 'KNIGHT', x: 27, y: 30, r: 3, stamp: 'EXTREME' },
+    { id: 'bossTagilla', name: 'TAGILLA', x: 51, y: 6, r: -2, stamp: 'ELIMINATE' },
+    { id: 'bossBoar', name: 'KABAN', x: 75, y: 24, r: 5, stamp: 'EXTREME' },
+  ];
+  const wallPics = $derived(WALL.map((w) => app.data?.mobs?.[w.id]?.portrait));
   let broken = $state<Record<string, boolean>>({});
   const fail = (id: string) => () => (broken = { ...broken, [id]: true });
 </script>
@@ -129,9 +118,18 @@
             <img src={t.fallback} alt="" />
           {:else if t.kind === 'img'}
             <img src={t.img} alt="" referrerpolicy="no-referrer" style:object-position={t.pos} onerror={fail(t.id)} />
-          {:else if t.kind === 'grid'}
-            <div class="pics {t.cls}">
-              {#each t.pics as p (p)}<img src={p} alt="" referrerpolicy="no-referrer" loading="lazy" onerror={fail(t.id)} />{/each}
+          {:else if t.kind === 'bear'}
+            <LootBearArt />
+          {:else if t.kind === 'wall'}
+            <div class="wall">
+              {#each WALL as w, i (w.id)}
+                <div class="dossier" style="left:{w.x}%;top:{w.y}%;rotate:{w.r}deg">
+                  <i class="tape"></i>
+                  {#if wallPics[i]}<img src={wallPics[i]} alt="" referrerpolicy="no-referrer" />{:else}<div class="nophoto">?</div>{/if}
+                  <b>{w.name}</b>
+                  <span class="st" class:x={w.stamp === 'EXTREME'}>{w.stamp}</span>
+                </div>
+              {/each}
             </div>
           {:else if t.kind === 'board'}
             <div class="board">
@@ -164,7 +162,7 @@
     <p class="muted small foot">
       Data from tarkov.dev, updated {app.savedAt ? new Date(app.savedAt).toLocaleString() : 'never'}.
       <button class="link" onclick={() => app.load(true)} disabled={app.loading}>{app.loading ? 'Refreshing…' : 'Refresh now'}</button>
-      · Quest guides and tile pictures from the Escape from Tarkov Wiki (CC BY-SA), item pictures from tarkov.dev.
+      · Quest guides and tile pictures from the Escape from Tarkov Wiki (CC BY-SA), enemy photos from tarkov.dev.
     </p>
   </div>
 </div>
@@ -340,44 +338,80 @@
   .tile:hover .art {
     transform: scale(1.04);
   }
-  .pics {
+  /* Enemies: a slice of the intel wall. */
+  .wall {
     position: absolute;
     inset: 0;
-    display: grid;
-    background: #101213;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 50% 20%, rgba(255, 255, 255, 0.06), transparent 70%),
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 38px),
+      linear-gradient(#3a3b38, #232422);
+    transition: transform 0.25s ease;
   }
-  .pics img {
+  .tile:hover .wall {
+    transform: scale(1.04);
+  }
+  .dossier {
+    position: absolute;
+    width: 22%;
+    padding: 4px 4px 6px;
+    background: #e6e0cf;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .dossier img,
+  .dossier .nophoto {
     position: static;
     width: 100%;
-    height: 100%;
+    aspect-ratio: 1;
     object-fit: cover;
+    object-position: 50% 20%;
+    background: #2b2b28;
+    filter: grayscale(0.35) contrast(1.05);
+    transform: none !important;
   }
-  .pics.traders {
-    grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(2, 1fr);
+  .dossier .nophoto {
+    display: grid;
+    place-items: center;
+    color: #777;
+    font-size: 1.4rem;
   }
-  .pics.bosses {
-    grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(2, 1fr);
+  .dossier b {
+    margin-top: 3px;
+    color: #1d1c19;
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
   }
-  .pics.bosses img {
-    object-position: 50% 25%;
+  .dossier .st {
+    position: absolute;
+    top: 38%;
+    left: 50%;
+    translate: -50% 0;
+    rotate: -14deg;
+    padding: 1px 4px;
+    border: 2px solid #b8302a;
+    color: #b8302a;
+    font-size: 0.56rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    background: rgba(230, 224, 207, 0.25);
   }
-  /* Loot: items laid out on a stash grid. */
-  .pics.items {
-    grid-template-columns: repeat(5, 1fr);
-    grid-template-rows: repeat(2, 1fr);
-    gap: 1px;
-    padding: 10px 10px 40px;
-    background:
-      linear-gradient(#1c1f20, #121415);
+  .dossier .st.x {
+    border-color: #d8492f;
+    color: #d8492f;
   }
-  .pics.items img {
-    object-fit: contain;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 6%;
-    box-sizing: border-box;
+  .tape {
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: -3deg;
+    width: 40%;
+    height: 12px;
+    background: rgba(220, 210, 170, 0.75);
   }
   .board {
     position: absolute;

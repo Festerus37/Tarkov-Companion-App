@@ -28,8 +28,8 @@ let ok = 0;
 
 for (const mode of ['pve', 'regular'] as GameMode[]) {
   try {
-    const { maps, tasks } = await fetchModeData(http, mode);
-    await writeFile(new URL(`${mode}.json`, OUT), JSON.stringify({ generatedAt: Date.now(), mode, maps, tasks }));
+    const { maps, tasks, mobs } = await fetchModeData(http, mode);
+    await writeFile(new URL(`${mode}.json`, OUT), JSON.stringify({ generatedAt: Date.now(), mode, maps, tasks, mobs }));
     console.log(`${mode}: ${maps.length} maps, ${tasks.length} tasks`);
     // Spot-check the name resolution in the CI log.
     const customs = maps.find((m) => m.normalizedName === 'customs');

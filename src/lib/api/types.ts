@@ -138,6 +138,19 @@ export interface Boss {
   boss: { id: string; name: string; normalizedName: string; imagePortraitLink?: string };
   spawnChance: number;
   spawnLocations: { spawnKey: string; name: string; chance: number }[];
+  /** Guards that come with the boss; counts = possible group sizes. */
+  escorts?: { id: string; name: string; counts: number[] }[];
+}
+
+/** One enemy type (boss, guard, raider…) from tarkov.dev's mob list. */
+export interface Mob {
+  id: string;
+  name: string;
+  normalizedName: string;
+  portrait?: string;
+  poster?: string;
+  /** Total HP over all body parts. */
+  health?: number;
 }
 
 export interface GameMap {
@@ -161,5 +174,7 @@ export interface GameMap {
 
 export interface GameData {
   maps: GameMap[];
+  /** Enemy types by tarkov.dev id (bossKilla…). */
+  mobs?: Record<string, Mob>;
   tasks: Task[];
 }

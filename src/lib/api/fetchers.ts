@@ -15,7 +15,7 @@
 // - PVP is /regular/..., PVE is /pve/... with the same schema.
 // We resolve all of that here into the shapes in types.ts.
 
-import type { Boss, Rewards, Extract, GameMap, GameMode, ItemRef, Lock, LootContainerPos, MapRef, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
+import type { Boss, Rewards, Extract, GameMap, GameMode, ItemRef, Lock, LootContainerPos, MapRef, Mob, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
 
 export type HttpText = (url: string, body?: string) => Promise<string>;
 
@@ -228,6 +228,11 @@ function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<s
         boss: { id: b.mob, name: mob ? tr(c.mapsEn, mob.name) : b.mob, normalizedName: mob?.normalizedName ?? b.mob, imagePortraitLink: mob?.imagePortraitLink },
         spawnChance: b.spawnChance ?? 0,
         spawnLocations: (b.spawnLocations ?? []).map((l: Raw) => ({ spawnKey: l.spawnKey, name: l.name, chance: l.chance })),
+        escorts: (Array.isArray(b.escorts) ? b.escorts : []).map((e: Raw) => ({
+          id: e.mob,
+          name: mobs[e.mob] ? tr(c.mapsEn, mobs[e.mob].name) : e.mob,
+          counts: (Array.isArray(e.amount) ? e.amount : []).map((a: Raw) => a.count).filter((n: unknown) => typeof n === 'number'),
+        })),
       };
     }),
     spawns: (m.spawns ?? []) as Spawn[],
@@ -269,6 +274,7 @@ function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<s
 export interface ModeData {
   maps: GameMap[];
   tasks: Task[];
+  mobs?: Record<string, Mob>;
 }
 
 /** Everything the app needs for one game mode. */
@@ -309,7 +315,19 @@ export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?:
   const tasks = rawTasks.map((t) => task(c, t, names));
   const maps = asArray<Raw>(c.maps).map((m) => gameMap(c, m, mapsRaw.data?.mobs ?? {}, mapsRaw.data?.lootContainers ?? {}));
   if (!tasks.length || !maps.length) throw new Error(`tarkov.dev returned no ${tasks.length ? 'maps' : 'quests'} for ${mode}`);
-  return { maps, tasks };
+  const mobs: Record<string, Mob> = {};
+  for (const [id, m] of Object.entries((mapsRaw.data?.mobs ?? {}) as Record<string, Raw>)) {
+    const hp = (Array.isArray(m.health) ? m.health : []).reduce((n: number, h: Raw) => n + (typeof h.max === 'number' ? h.max : 0), 0);
+    mobs[id] = {
+      id,
+      name: tr(c.mapsEn, m.name),
+      normalizedName: m.normalizedName ?? id,
+      portrait: m.imagePortraitLink ?? undefined,
+      poster: m.imagePosterLink ?? undefined,
+      health: hp || undefined,
+    };
+  }
+  return { maps, tasks, mobs };
 }
 
 /** Per map id: loose loot spawn points, each with the item ids that can appear there. */

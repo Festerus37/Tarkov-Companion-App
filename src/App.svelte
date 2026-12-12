@@ -7,6 +7,7 @@
   import QuestsPage from './pages/QuestsPage.svelte';
   import PlannerPage from './pages/PlannerPage.svelte';
   import Placeholder from './pages/Placeholder.svelte';
+  import EnemiesPage from './pages/EnemiesPage.svelte';
 
   void app.load();
 
@@ -57,7 +58,7 @@
   {:else if section === 'hideout'}
     <Placeholder title="Hideout" note="Per-station upgrade columns with item requirements. Planned." />
   {:else if section === 'enemies'}
-    <Placeholder title="Enemies" note="Bosses, raiders and guards with spawn chances per map. Planned." />
+    <EnemiesPage />
   {:else}
     <Home />
   {/if}

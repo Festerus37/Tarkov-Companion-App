@@ -48,6 +48,11 @@ class Bookmarks {
 class Cart {
   items = $state<CartItem[]>(readJson('cart', []));
   totalCount = $derived(this.items.length);
+  constructor() {
+    addEventListener('storage', (e) => {
+      if (e.key === 'cart' && e.newValue) this.items = JSON.parse(e.newValue);
+    });
+  }
   /** Set by squad sync to send the "added to cart" alert. */
   onAdd: ((c: CartItem, count: number) => void) | null = null;
 

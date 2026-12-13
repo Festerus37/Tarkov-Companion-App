@@ -57,6 +57,18 @@ class AppState {
 
   private loadToken = 0;
 
+  constructor() {
+    // The mini window shares localStorage: follow changes made in the other window.
+    addEventListener('storage', (e) => {
+      if (e.key === 'mode' && e.newValue) {
+        const m = JSON.parse(e.newValue) as GameMode;
+        if (m !== this.mode) this.setMode(m);
+      } else if (e.key === progressKey(this.mode) && e.newValue) {
+        this.progress = { ...emptyProgress(), ...JSON.parse(e.newValue) };
+      }
+    });
+  }
+
   async load(force = false) {
     const token = ++this.loadToken;
     const mode = this.mode;

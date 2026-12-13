@@ -43,7 +43,7 @@ class EftStore {
   activity = $state<Activity[]>(readJson('eft:activity', []));
   lastRead = $state<number | null>(null);
   /** Map of the raid you're in (normalizedName), from the logs. */
-  currentMap = $state<string | null>(null);
+  currentMap = $state<string | null>(readJson('eft:currentMap', null));
   myPin = $state<Pin | null>(null);
   /** Screenshots that became pins (only these are ever deleted). */
   pinShots = $state<string[]>(readJson('eft:pinShots', []));
@@ -96,6 +96,18 @@ class EftStore {
   #log(text: string) {
     this.activity = [{ at: Date.now(), text }, ...this.activity].slice(0, 40);
     writeJson('eft:activity', this.activity);
+  }
+
+  // Kept in localStorage so the mini window knows the raid's map too.
+  #setMap(m: string | null) {
+    this.currentMap = m;
+    writeJson('eft:currentMap', m);
+  }
+
+  constructor() {
+    addEventListener('storage', (e) => {
+      if (e.key === 'eft:currentMap') this.currentMap = e.newValue ? JSON.parse(e.newValue) : null;
+    });
   }
 
   mapFromNameId(nameId: string): string | null {
@@ -158,9 +170,9 @@ class EftStore {
         st.mode = ev.mode;
         if (ev.mode !== 'other') lastModeEvent = { ts: ev.ts, mode: ev.mode };
       } else if (ev.kind === 'raid') {
-        this.currentMap = this.mapFromNameId(ev.mapNameId);
+        this.#setMap(this.mapFromNameId(ev.mapNameId));
       } else if (ev.kind === 'raid-end') {
-        this.currentMap = null;
+        this.#setMap(null);
       } else if (ev.kind === 'task') {
         if (st.mode === 'other') continue; // seasonal: not tracked
         const mode = st.mode ?? app.mode;

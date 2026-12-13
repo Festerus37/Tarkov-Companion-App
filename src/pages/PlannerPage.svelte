@@ -16,6 +16,7 @@
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
+  import { openMiniWindow } from '../lib/mini';
   import { pinsOn, posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
 
   const ROUTE_COLOR = '#f0a030';
@@ -382,6 +383,7 @@
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
         <button title={existing ? 'Remove bookmark' : 'Bookmark this plan'} onclick={bookmark}>{existing ? '★' : '☆'}</button>
+        <button title="Mini window (always on top)" onclick={() => void openMiniWindow()}>⧉</button>
       </div>
 
       <div class="chainbox">

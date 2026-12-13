@@ -145,10 +145,6 @@
     </div>
 
     <div class="row">
-      <label class="switch">
-        <input type="checkbox" checked={squad.shareCart} onchange={(e) => squad.setShareCart(e.currentTarget.checked)} />
-        Shared cart
-      </label>
       <span class="spacer"></span>
       <ConfirmButton label="Leave squad" confirmLabel="Leave {s.name}?" onconfirm={() => run(() => squad.leave())} />
     </div>
@@ -312,13 +308,6 @@
   }
   .spacer {
     flex: 1;
-  }
-  .switch {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.9rem;
-    color: var(--text);
   }
   .small {
     font-size: 0.8rem;

@@ -24,6 +24,13 @@ class StoryStore {
   #edits = $state<Record<string, StoryProgress>>({});
   p = $derived<StoryProgress>(this.#edits[app.mode] ?? { ...empty(), ...readJson<Partial<StoryProgress>>(key(app.mode), {}) });
 
+  constructor() {
+    addEventListener('storage', (e) => {
+      const m = e.key?.startsWith('story:') ? e.key.slice(6) : null;
+      if (m && e.newValue) this.#edits = { ...this.#edits, [m]: { ...empty(), ...JSON.parse(e.newValue) } };
+    });
+  }
+
   #set(next: StoryProgress) {
     this.#edits = { ...this.#edits, [app.mode]: next };
     writeJson(key(app.mode), next);

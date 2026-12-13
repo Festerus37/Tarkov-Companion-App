@@ -65,7 +65,7 @@
 
   <div class="menu-anchor">
     <button onclick={() => (menu = menu === 'bookmarks' ? null : 'bookmarks')} class:open={menu === 'bookmarks'}>
-      ★ Bookmarks{bookmarks.list.length ? ` (${bookmarks.list.length})` : ''}
+      ★<span class="lbl"> Bookmarks</span>{bookmarks.list.length ? ` (${bookmarks.list.length})` : ''}
     </button>
     {#if menu === 'bookmarks'}
       <BookmarksMenu onclose={() => (menu = null)} />
@@ -145,6 +145,27 @@
     border-bottom: 1px solid var(--line);
     position: relative;
     z-index: 1000;
+  }
+  /* Everything keeps its size on one line; only the search box shrinks. */
+  header > :global(*) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  header > .spacer {
+    flex-shrink: 1;
+  }
+  header button {
+    height: 30px;
+    white-space: nowrap;
+  }
+  @media (max-width: 1250px) {
+    .lbl,
+    .brand span {
+      display: none;
+    }
+    nav a {
+      padding: 6px 7px;
+    }
   }
   .brand {
     font-weight: 800;

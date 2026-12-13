@@ -13,10 +13,17 @@
   import SettingsPage from './pages/SettingsPage.svelte';
   import { squad } from './lib/stores/squad.svelte';
   import { eft } from './lib/stores/eft.svelte';
+  import MiniPage from './pages/MiniPage.svelte';
+  import { isMiniWindow } from './lib/mini';
 
+  // The always-on-top mini window only shows objectives; syncing and log
+  // reading run once, in the main window.
+  const mini = isMiniWindow();
   void app.load();
-  squad.start();
-  void eft.start();
+  if (!mini) {
+    squad.start();
+    void eft.start();
+  }
 
   // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
   $effect(() => {
@@ -34,6 +41,9 @@
   const section = $derived(router.route.parts[0] ?? '');
 </script>
 
+{#if mini}
+  <MiniPage />
+{:else}
 <Header />
 
 <main>
@@ -83,8 +93,9 @@
   {/snippet}
   </svelte:boundary>
 </main>
+{/if}
 
-{#if app.data && app.stale}
+{#if !mini && app.data && app.stale}
   <div class="toast">tarkov.dev unreachable: showing saved data from {new Date(app.savedAt ?? 0).toLocaleString()}. Retrying every 10 minutes.</div>
 {/if}
 

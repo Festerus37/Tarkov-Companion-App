@@ -63,9 +63,12 @@
 <style>
   .search {
     position: relative;
+    flex: 0 1 240px;
+    min-width: 110px;
   }
   input {
-    width: 240px;
+    width: 100%;
+    box-sizing: border-box;
   }
   ul {
     position: absolute;

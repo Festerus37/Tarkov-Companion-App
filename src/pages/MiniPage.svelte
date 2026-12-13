@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   // Always-on-top mini window: the raid's tracked objectives as a tick list.
   // Map = the raid you're in (from the logs), else the one picked here.
   import { app, isHiddenMap } from '../lib/stores/app.svelte';
@@ -34,20 +35,20 @@
       <span class="live" data-tauri-drag-region>● {gameMap?.name ?? eft.currentMap}</span>
     {:else}
       <select value={picked} onchange={(e) => pick(e.currentTarget.value)}>
-        <option value="">All maps</option>
+        <option value="">{_('All maps')}</option>
         {#each maps as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
       </select>
     {/if}
     <span class="sp" data-tauri-drag-region></span>
     <span class="mode" data-tauri-drag-region>{app.mode === 'pve' ? 'PVE' : 'PVP'}</span>
-    <button class="x" onclick={close} aria-label="Close">✕</button>
+    <button class="x" onclick={close} aria-label={_('Close')}>✕</button>
   </header>
 
   <div class="list">
     {#if !app.data}
-      <p class="muted">Loading…</p>
+      <p class="muted">{_('Loading…')}</p>
     {:else if !quests.length}
-      <p class="muted">No tracked quests{gameMap ? ` on ${gameMap.name}` : ''}.</p>
+      <p class="muted">{_('No tracked quests')}{gameMap ? ` on ${gameMap.name}` : ''}.</p>
     {/if}
     {#each quests as t (t.id)}
       <section>
@@ -59,7 +60,7 @@
             <span>{o.description}{o.optional ? ' (optional)' : ''}</span>
           </label>
         {/each}
-        <button class="complete" onclick={() => app.setCompleted(t.id, true)}>Quest done</button>
+        <button class="complete" onclick={() => app.setCompleted(t.id, true)}>{_('Quest done')}</button>
       </section>
     {/each}
   </div>

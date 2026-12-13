@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Slide-in panel with everything about one extract (or transit): the
   // restrictions and prerequisites, where it is, pictures. Facts come from the
   // map's wiki page (loaded on first open, cached a week) plus tarkov.dev.
@@ -62,36 +63,36 @@
 </script>
 
 {#snippet pic(img: WikiImage)}
-  <button class="pic" title="Click to enlarge" onclick={() => (picture = img)}>
+  <button class="pic" title={_('Click to enlarge')} onclick={() => (picture = img)}>
     <img src={img.thumb} alt={img.caption} loading="lazy" />
     {#if img.caption}<span class="pcap">{img.caption.replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2')}</span>{/if}
   </button>
 {/snippet}
 
-<aside class="xpanel" transition:fly={{ x: 380, duration: 220 }} aria-label="Extract details">
+<aside class="xpanel" transition:fly={{ x: 380, duration: 220 }} aria-label={_('Extract details')}>
   <header>
     <div>
       <div class="kicker">{isTransit ? 'Transit' : `${faction} extract`}</div>
       <h2>{isTransit ? (transit?.description ?? marker.title) : name}</h2>
     </div>
-    <button class="x" title="Close (Esc)" onclick={onClose}>✕</button>
+    <button class="x" title={_('Close (Esc)')} onclick={onClose}>✕</button>
   </header>
 
   {#if isTransit}
-    {#if transit?.map}<p>Takes you to <b>{transit.map.name}</b>.</p>{/if}
-    <h3>Conditions</h3>
-    <p>{transit?.conditions && !/^[A-Za-z0-9_]+$/.test(transit.conditions) ? transit.conditions : 'None listed.'}</p>
+    {#if transit?.map}<p>{_('Takes you to')} <b>{transit.map.name}</b>.</p>{/if}
+    <h3>{_('Conditions')}</h3>
+    <p>{transit?.conditions && !/^[A-Za-z0-9_]+$/.test(transit.conditions) ? transit.conditions : _('None listed.')}</p>
   {:else if loading}
-    <p class="muted">Loading from the wiki…</p>
+    <p class="muted">{_('Loading from the wiki…')}</p>
   {:else if error}
-    <p class="muted">Couldn't load the wiki: {error}</p>
+    <p class="muted">{_('Couldn\'t load the wiki:')} {error}</p>
   {:else if wiki && !info}
-    <p class="muted">The wiki's extraction table has no entry called “{name}”. It's usually a Scav-only extract, or one that was removed or renamed and tarkov.dev still lists.</p>
-    <a class="small" href={wiki.url} target="_blank" rel="noreferrer">Open {wiki.page} on the wiki ↗</a>
+    <p class="muted">{_('The wiki\'s extraction table has no entry called “')}{name}{_('”. It\'s usually a Scav-only extract, or one that was removed or renamed and tarkov.dev still lists.')}</p>
+    <a class="small" href={wiki.url} target="_blank" rel="noreferrer">{_('Open')} {wiki.page} {_('on the wiki ↗')}</a>
   {:else if info}
     {#if flags.length}
       <div class="flags">
-        {#each flags as f (f.text)}<span class="flag {f.kind}">{f.text}</span>{/each}
+        {#each flags as f (f.text)}<span class="flag {f.kind}">{f.text.startsWith("Bring: ") ? _("Bring:") + f.text.slice(6) : _(f.text)}</span>{/each}
       </div>
     {/if}
     {#each info.nameNotes as n (n)}<p class="warnline">{n}</p>{/each}
@@ -103,18 +104,18 @@
     {/if}
 
     <dl class="facts">
-      <dt>Always available</dt>
+      <dt>{_('Always available')}</dt>
       <dd class:no={info.alwaysAvailable === false}>{yn(info.alwaysAvailable)}</dd>
-      <dt>Single use</dt>
+      <dt>{_('Single use')}</dt>
       <dd class:no={info.singleUse === true}>{yn(info.singleUse)}</dd>
-      {#if info.announcement}<dt>Announcement</dt><dd>{info.announcement}</dd>{/if}
+      {#if info.announcement}<dt>{_('Announcement')}</dt><dd>{info.announcement}</dd>{/if}
     </dl>
 
-    <h3>Requirements</h3>
+    <h3>{_('Requirements')}</h3>
     {#if info.requirements.length}
       <ul>{#each info.requirements as r, i (i)}<li>{r}</li>{/each}</ul>
     {:else}
-      <p class="muted">None. Just walk in.</p>
+      <p class="muted">{_('None. Just walk in.')}</p>
     {/if}
     {#if info.reqImages.length}
       <div class="pics">
@@ -123,7 +124,7 @@
     {/if}
 
     {#if info.notes.length || info.noteImages.length}
-      <h3>Notes</h3>
+      <h3>{_('Notes')}</h3>
       <ul>{#each info.notes as n, i (i)}<li>{n}</li>{/each}</ul>
       {#if info.noteImages.length}
         <div class="pics">
@@ -133,10 +134,10 @@
     {/if}
 
     <p class="credit">
-      From the <a href={wiki?.url} target="_blank" rel="noreferrer">Escape from Tarkov Wiki</a> (CC BY-SA). Check it if something looks out of date.
+      {_('From the')} <a href={wiki?.url} target="_blank" rel="noreferrer">{_('Escape from Tarkov Wiki')}</a> {_('(CC BY-SA). Check it if something looks out of date.')}
     </p>
   {:else if !page}
-    <p class="muted">This map has no wiki page linked, so there are no details.</p>
+    <p class="muted">{_('This map has no wiki page linked, so there are no details.')}</p>
   {/if}
 </aside>
 

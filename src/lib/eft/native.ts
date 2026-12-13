@@ -28,3 +28,7 @@ export async function pickFolder(title: string): Promise<string | null> {
   const r = await open({ directory: true, multiple: false, title });
   return typeof r === 'string' ? r : null;
 }
+
+/** Raw bytes of a screenshot in the screenshots folder. */
+export const readImage = (path: string, dir: string) => invoke<ArrayBuffer>('eft_read_image', { path, dir });
+export const deleteImage = (path: string, dir: string) => invoke<boolean>('eft_delete_image', { path, dir });

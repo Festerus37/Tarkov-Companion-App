@@ -3,6 +3,7 @@
 import { loadItems, type LootData } from '../api/tarkovdev';
 import type { LootItem } from '../api/fetchers';
 import type { Objective } from '../api/types';
+import { untrack } from 'svelte';
 import { app } from './app.svelte';
 
 class LootStore {
@@ -14,21 +15,34 @@ class LootStore {
   parentOf = $derived(new Map((this.data?.categories ?? []).map((c) => [c.id, c.parent])));
   catName = $derived(new Map((this.data?.categories ?? []).map((c) => [c.id, c.name])));
 
-  /** Starts loading for the current game mode (no-op when already loaded). */
+  savedAt = $state(0);
+  #busy = false;
+  /** Loads for the current game mode, or refreshes prices older than 15 min. */
   ensure() {
-    const mode = app.mode;
-    if (this.#mode === mode) return;
+    const mode = app.mode; // tracked: callers re-run on a mode switch
+    untrack(() => this.#ensure(mode));
+  }
+  #ensure(mode: typeof app.mode) {
+    if (this.#busy && this.#mode === mode) return;
+    if (this.#mode === mode && this.data && Date.now() - this.savedAt < 15 * 60_000) return;
+    if (this.#mode !== mode) this.data = null;
     this.#mode = mode;
-    this.data = null;
-    this.loading = true;
+    this.#busy = true;
+    this.loading = !this.data;
     this.err = '';
     loadItems(mode)
-      .then((r) => mode === app.mode && (this.data = r.data))
-      .catch((e) => {
-        this.err = e instanceof Error ? e.message : String(e);
-        this.#mode = '';
+      .then((r) => {
+        if (mode !== app.mode) return;
+        this.data = r.data;
+        this.savedAt = r.savedAt;
       })
-      .finally(() => (this.loading = false));
+      .catch((e) => {
+        if (!this.data) this.err = e instanceof Error ? e.message : String(e);
+      })
+      .finally(() => {
+        this.#busy = false;
+        this.loading = false;
+      });
   }
 
   /** Category and all its ancestors, deepest first. */

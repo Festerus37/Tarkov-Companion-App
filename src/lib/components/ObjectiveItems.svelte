@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Items an objective asks for. Long "any item from a category" lists
   // (Building Foundations…) collapse to one line that opens Loot filtered.
   import type { ItemRef, Objective, Task } from '../api/types';
@@ -31,18 +32,18 @@
 {#if isCat}
   <div class="item">
     <span>
-      {count}× item from <a href={lootLink}>{catLabel ? `${catLabel} category` : `${items.length} allowed items`}</a>
+      {count}{_('× item from')} <a href={lootLink}>{catLabel ? `${catLabel} category` : `${items.length} allowed items`}</a>
     </span>
-    {#if o.foundInRaid}<span class="tag warn">FIR</span>{/if}
-    <button class="mini" title="Add to cart" onclick={addCat}>+ Cart</button>
+    {#if o.foundInRaid}<span class="tag warn">{_('FIR')}</span>{/if}
+    <button class="mini" title={_('Add to cart')} onclick={addCat}>{_('+ Cart')}</button>
   </div>
 {:else}
   {#each items as item, i (i)}
     <div class="item">
       {#if item.iconLink}<img src={item.iconLink} alt="" width="28" height="28" loading="lazy" />{/if}
       <span>{o.count && o.__typename === 'TaskObjectiveItem' ? `${o.count}× ` : ''}{item.name}</span>
-      {#if o.foundInRaid}<span class="tag warn">FIR</span>{/if}
-      <button class="mini" title="Add to cart" onclick={() => add(item)}>+ Cart</button>
+      {#if o.foundInRaid}<span class="tag warn">{_('FIR')}</span>{/if}
+      <button class="mini" title={_('Add to cart')} onclick={() => add(item)}>{_('+ Cart')}</button>
     </div>
   {/each}
 {/if}

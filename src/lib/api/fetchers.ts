@@ -47,6 +47,8 @@ type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 interface Ctx {
   tasksEn: Dict;
+  /** Objective texts in the interface language (falls back to English). */
+  tasksLoc: Dict;
   mapsEn: Dict;
   itemsEn: Dict;
   tradersEn: Dict;
@@ -71,7 +73,7 @@ function itemRef(c: Ctx, id: unknown): ItemRef | null {
   if (typeof id !== 'string') return null;
   const q = c.questItems[id];
   if (q) {
-    return { id, name: tr(c.tasksEn, q.name), shortName: tr(c.tasksEn, q.shortName), iconLink: q.iconLink };
+    return { id, name: tr(c.tasksLoc, q.name), shortName: tr(c.tasksLoc, q.shortName), iconLink: q.iconLink };
   }
   return {
     id,
@@ -118,7 +120,7 @@ function objective(c: Ctx, o: Raw): Objective {
     __typename: TYPENAME[o.type] ?? 'TaskObjectiveBasic',
     id: o.id,
     type: o.type,
-    description: tr(c.tasksEn, o.description),
+    description: tr(c.tasksLoc, o.description),
     optional: !!o.optional,
     maps: (o.maps ?? []).map((m: string) => mapRef(c, m)).filter(Boolean),
     zones: zones(c, o.zones),
@@ -131,9 +133,9 @@ function objective(c: Ctx, o: Raw): Objective {
       ? o.possibleLocations.map((l: Raw) => ({ map: mapRef(c, l.map), positions: l.positions ?? [] }))
       : null,
     markerItem: itemRef(c, o.markerItem) ?? undefined,
-    targetNames: Array.isArray(o.targetNames) ? o.targetNames.map((t: string) => tr(c.tasksEn, t)) : undefined,
+    targetNames: Array.isArray(o.targetNames) ? o.targetNames.map((t: string) => tr(c.tasksLoc, t)) : undefined,
     zoneNames: o.zoneNames,
-    exitName: o.exitName ? tr(c.tasksEn, o.exitName) : null,
+    exitName: o.exitName ? tr(c.tasksLoc, o.exitName) : null,
     useAny: o.useAny ? items(c, o.useAny) : undefined,
     playerLevel: o.playerLevel,
   };
@@ -292,12 +294,16 @@ export interface ModeData {
 }
 
 /** Everything the app needs for one game mode. */
-export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?: (msg: string) => void): Promise<ModeData> {
+export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?: (msg: string) => void, lang = 'en'): Promise<ModeData> {
   const get = <T>(file: string) => getJson<T>(http, `/${mode}/${file}`);
   onProgress?.('maps');
   const [mapsRaw, mapsEn] = await Promise.all([get<Raw>('maps'), get<{ data: Dict }>('maps_en')]);
   onProgress?.('quests');
-  const [tasksRaw, tasksEn] = await Promise.all([get<Raw>('tasks'), get<{ data: Dict }>('tasks_en')]);
+  const [tasksRaw, tasksEn, tasksLang] = await Promise.all([
+    get<Raw>('tasks'),
+    get<{ data: Dict }>('tasks_en'),
+    lang !== 'en' ? get<{ data: Dict }>(`tasks_${lang}`).catch(() => ({ data: {} })) : Promise.resolve({ data: {} }),
+  ]);
   onProgress?.('traders and item names');
   const [tradersRaw, tradersEn, itemsEn, hideoutRaw, hideoutEn] = await Promise.all([
     get<Raw>('traders'),
@@ -313,6 +319,7 @@ export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?:
 
   const c: Ctx = {
     tasksEn: tasksEn.data ?? {},
+    tasksLoc: { ...(tasksEn.data ?? {}), ...(tasksLang.data ?? {}) },
     mapsEn: mapsEn.data ?? {},
     itemsEn: itemsEn.data ?? {},
     tradersEn: tradersEn.data ?? {},
@@ -353,6 +360,7 @@ function hideoutStations(c: Ctx, dict: Record<string, Raw>, en: Dict): HideoutSt
       id: st.id,
       name: tr(en, st.name) || st.normalizedName || st.id,
       normalizedName: st.normalizedName ?? st.id,
+      image: typeof st.imageLink === 'string' ? st.imageLink : undefined,
       levels: st.levels
         .map((l: Raw): HideoutLevel => ({
           level: num(l.level) ?? 0,
@@ -438,6 +446,15 @@ export interface LootData {
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const idOf = (v: unknown): string | null => (typeof v === 'string' ? v : typeof (v as Raw)?.id === 'string' ? (v as Raw).id : null);
 
+/** Drops the game's "[!]" (new) marker; a missing translation shows as its raw id. */
+const categoryName = (name: string, normalized: unknown) => {
+  const n = (name ?? '').replace(/\s*\[!\]\s*$/, '').trim();
+  if (n && !/^[0-9a-f]{24}( Name)?$/i.test(n)) return n;
+  return typeof normalized === 'string' && normalized && !/^[0-9a-f]{24}$/i.test(normalized)
+    ? normalized.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())
+    : 'Uncategorized';
+};
+
 const wikiTitle = (link: unknown) => {
   if (typeof link !== 'string' || !link.includes('/wiki/')) return '';
   try {
@@ -463,7 +480,7 @@ export async function fetchItems(http: HttpText, mode: GameMode): Promise<LootDa
 
   const categories: LootCategory[] = asArray<Raw>(d.handbookCategories).map((c) => ({
     id: c.id,
-    name: tr(itemsEn, c.name) || c.normalizedName || c.id,
+    name: categoryName(tr(itemsEn, c.name), c.normalizedName),
     parent: idOf(c.parent),
   }));
   // Some exports list children instead of parents.

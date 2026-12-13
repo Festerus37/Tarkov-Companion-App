@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
+  import { untrack } from 'svelte';
   // Loot: All items (default) or the Flea / FIR / Misc sections, each with the
   // in-game handbook tree; items with prices, who needs them, where they spawn.
   // #/loot/<itemId> opens an item.
@@ -17,7 +19,11 @@
   import { people, squad } from '../lib/stores/squad.svelte';
 
   const ASSETS = 'https://assets.tarkov.dev';
-  $effect(() => loot.ensure());
+  $effect(() => {
+    loot.ensure();
+    const t = setInterval(() => loot.ensure(), 60_000);
+    return () => clearInterval(t);
+  });
   const data = $derived(loot.data);
 
   // ---- query ----
@@ -71,7 +77,8 @@
   let open = $state<Set<string>>(new Set());
   $effect(() => {
     // Selected category's branch stays expanded.
-    if (catId) open = new Set([...open, ...loot.chain(catId)]);
+    const add = catId ? loot.chain(catId) : [];
+    if (add.length) untrack(() => (open = new Set([...open, ...add])));
   });
   const toggle = (id: string) => {
     const s = new Set(open);
@@ -225,13 +232,23 @@
   function addToCart(it: LootItem) {
     cart.add({ id: it.id, name: it.name, shortName: it.shortName, iconLink: `${ASSETS}/${it.id}-icon.webp` }, 1, false, 'Loot');
   }
+  let lens = $state<{ x: number; y: number } | null>(null);
+  function lensMove(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    lens = { x: Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100)), y: Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100)) };
+  }
+  let bigMap = $state(false);
+  $effect(() => {
+    void itemId;
+    bigMap = false;
+  });
   const needTitle = (n: Needer) => [n.name, ...n.quests, ...n.hideout.map((h) => `Hideout: ${h}`)].join('\n');
 </script>
 
 <div class="loot">
   <nav class="tree">
     <button class="sec-all" class:on={sec === 'all' && !objFilter} onclick={() => setQuery({ sec: null, cat: null, obj: null })}>
-      All items <small>{secCount.all || ''}</small>
+      {_('All items')} <small>{secCount.all || ''}</small>
     </button>
     <div class="secs">
       {#each [['flea', 'Flea'], ['fir', 'FIR'], ['misc', 'Misc']] as const as [id, label] (id)}
@@ -255,37 +272,37 @@
 
   <section class="items">
     <div class="bar">
-      <input placeholder="Search items…" value={search} oninput={(e) => setQuery({ q: e.currentTarget.value })} />
+      <input placeholder={_('Search items…')} value={search} oninput={(e) => setQuery({ q: e.currentTarget.value })} />
       <select value={sort} onchange={(e) => setQuery({ sort: e.currentTarget.value })}>
-        <option value="slot">Value per slot</option>
+        <option value="slot">{_('Value per slot')}</option>
         {#if sec === 'all'}
-          <option value="flea">Flea price</option>
-          <option value="trader">Trader price</option>
+          <option value="flea">{_('Flea price')}</option>
+          <option value="trader">{_('Trader price')}</option>
         {/if}
-        <option value="name">Name</option>
+        <option value="name">{_('Name')}</option>
       </select>
       <select value={need} onchange={(e) => setQuery({ need: e.currentTarget.value || null })}>
-        <option value="">All items</option>
-        <option value="quests">Needed for quests</option>
-        <option value="hideout">Needed for hideout</option>
+        <option value="">{_('All items')}</option>
+        <option value="quests">{_('Needed for quests')}</option>
+        <option value="hideout">{_('Needed for hideout')}</option>
         {#if squad.session}
-          {#each ppl as p (p.id)}<option value={p.id}>Needed by {p.name}</option>{/each}
+          {#each ppl as p (p.id)}<option value={p.id}>{_('Needed by')} {p.name}</option>{/each}
         {/if}
       </select>
-      <span class="muted small">{catId ? loot.catName.get(catId) + ' · ' : ''}{list.length} items</span>
+      <span class="muted small">{catId ? loot.catName.get(catId) + ' · ' : ''}{list.length} {_('items')}{loot.savedAt ? ` · prices ${new Date(loot.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
       <span class="grow"></span>
       <SquadLegend />
     </div>
     {#if objFilter}
       <div class="objchip">
-        Any item for <a href={href('quests', objFilter.task.id)}>{objFilter.task.name}</a>
-        <button class="mini" onclick={() => setQuery({ obj: null, cat: null })} aria-label="Clear">✕</button>
+        {_('Any item for')} <a href={href('quests', objFilter.task.id)}>{objFilter.task.name}</a>
+        <button class="mini" onclick={() => setQuery({ obj: null, cat: null })} aria-label={_('Clear')}>✕</button>
       </div>
     {/if}
     {#if loot.loading}
-      <p class="muted">Loading items and prices from tarkov.dev…</p>
+      <p class="muted">{_('Loading items and prices from tarkov.dev…')}</p>
     {:else if loot.err}
-      <p class="err">Couldn't load items: {loot.err}</p>
+      <p class="err">{_('Couldn\'t load items:')} {loot.err}</p>
     {/if}
     <div class="grid">
       {#each list.slice(0, LIMIT) as it (it.id)}
@@ -294,7 +311,7 @@
         <a class="card" class:sel={it.id === itemId} href={href('loot', it.id) + keepQuery}>
           <img src="{ASSETS}/{it.id}-grid-image.webp" alt="" loading="lazy" style="aspect-ratio:{it.width}/{it.height}" />
           <b>{it.shortName || it.name}</b>
-          <span class="price">{rub(bestPrice(it) / slots(it))}<small>/slot</small></span>
+          <span class="price">{rub(bestPrice(it) / slots(it))}<small>{_('/slot')}</small></span>
           <span class="flags">
             {#if squad.session}
               {#each nd as n (n.id)}<i class="nd" style="background:{n.color}" title={needTitle(n)}></i>{/each}
@@ -307,38 +324,43 @@
         </a>
       {/each}
     </div>
-    {#if list.length > LIMIT}<p class="muted small">Showing {LIMIT} of {list.length}. Search or pick a category to narrow it down.</p>{/if}
+    {#if list.length > LIMIT}<p class="muted small">{_('Showing')} {LIMIT} {_('of')} {list.length}{_('. Search or pick a category to narrow it down.')}</p>{/if}
   </section>
 
   {#if item}
     <aside class="panel">
       <div class="ph">
-        <img src="{ASSETS}/{item.id}-512.webp" alt="" />
+        <div class="zoomwrap" role="img" onmousemove={lensMove} onmouseleave={() => (lens = null)}>
+          <img src="{ASSETS}/{item.id}-512.webp" alt="" />
+          {#if lens}
+            <div class="lens" style="background-image:url({ASSETS}/{item.id}-512.webp);background-position:{lens.x}% {lens.y}%"></div>
+          {/if}
+        </div>
         <div>
           <h2>{item.name}</h2>
           <p class="muted small">{item.categories.map((c) => loot.catName.get(c)).filter(Boolean).join(' · ')} · {item.width}×{item.height}</p>
-          <button onclick={() => addToCart(item)}>+ Cart</button>
+          <button onclick={() => addToCart(item)}>{_('+ Cart')}</button>
           {#if itemNeeders.length}
             <div class="who">{#each itemNeeders as n (n.id)}<span style="--c:{n.color}" title={needTitle(n)}><i></i>{n.name}</span>{/each}</div>
           {/if}
-          <a class="x" href={href('loot') + keepQuery} aria-label="Close">✕</a>
+          <a class="x" href={href('loot') + keepQuery} aria-label={_('Close')}>✕</a>
         </div>
       </div>
 
-      <h4>Sell</h4>
+      <h4>{_('Sell')}</h4>
       <table>
         <tbody>
-          <tr><td>Flea (24 h avg)</td><td>{item.noFlea ? "Can't be sold on flea" : rub(item.avg24h)}</td></tr>
-          {#if !item.noFlea}<tr><td>Flea (lowest now)</td><td>{rub(item.lastLow)}</td></tr>{/if}
-          {#if fee}<tr class="fee"><td>Flea fee at that price</td><td>−{rub(fee)} <small class="muted">(you get {rub(fleaNet)})</small></td></tr>{/if}
+          <tr><td>{_('Flea (24 h avg)')}</td><td>{item.noFlea ? "Can't be sold on flea" : rub(item.avg24h)}</td></tr>
+          {#if !item.noFlea}<tr><td>{_('Flea (lowest now)')}</td><td>{rub(item.lastLow)}</td></tr>{/if}
+          {#if fee}<tr class="fee"><td>{_('Flea fee at that price')}</td><td>−{rub(fee)} <small class="muted">{_('(you get')} {rub(fleaNet)})</small></td></tr>{/if}
           {#each [...item.sellTo].sort((a, b) => b.priceRUB - a.priceRUB) as o (o.trader)}
             <tr class:best={o === bestTrader(item)}><td>{o.trader}</td><td>{rub(o.priceRUB)}</td></tr>
           {/each}
         </tbody>
       </table>
-      {#if traderBeatsFlea}<p class="warnline">⚠ After the flea fee, {bestTrader(item)?.trader} pays more.</p>{/if}
+      {#if traderBeatsFlea}<p class="warnline">{_('⚠ After the flea fee,')} {bestTrader(item)?.trader} {_('pays more.')}</p>{/if}
       {#if item.buyFrom.length}
-        <h4>Buy</h4>
+        <h4>{_('Buy')}</h4>
         <table>
           <tbody>
             {#each item.buyFrom as o, i (i)}<tr><td>{o.trader}{o.level ? ` LL${o.level}` : ''}</td><td>{rub(o.priceRUB)}</td></tr>{/each}
@@ -347,11 +369,11 @@
       {/if}
 
       {#if questItems.get(item.id)?.length}
-        <h4>Quests</h4>
+        <h4>{_('Quests')}</h4>
         <ul class="needs">
           {#each questItems.get(item.id) ?? [] as n (n.taskId)}
             <li class:done={app.completedSet.has(n.taskId)}>
-              <a href={href('quests', n.taskId)}>{n.task}</a>{#if n.fir} <span class="tag warn">FIR</span>{/if}
+              <a href={href('quests', n.taskId)}>{n.task}</a>{#if n.fir} <span class="tag warn">{_('FIR')}</span>{/if}
               {#each ppl.filter((p) => p.active(n.taskId)) as p (p.id)}<i class="pd" style="background:{p.color}" title={p.name}></i>{/each}
             </li>
           {/each}
@@ -359,30 +381,30 @@
       {/if}
 
       {#if hideoutUses.length}
-        <h4>Hideout</h4>
+        <h4>{_('Hideout')}</h4>
         <ul class="needs">
           {#each hideoutUses as h (h.stationId + h.level)}
             <li class:done={(myBuilt[h.stationId] ?? 0) >= h.level}>
-              <a href={href('hideout') + `?st=${h.stationId}`}>{h.station} {h.level}</a> {h.count}×{#if h.fir} <span class="tag warn">FIR</span>{/if}
+              <a href={href('hideout') + `?st=${h.stationId}`}>{h.station} {h.level}</a> {h.count}×{#if h.fir} <span class="tag warn">{_('FIR')}</span>{/if}
             </li>
           {/each}
         </ul>
       {/if}
 
-      <h4>Containers</h4>
+      <h4>{_('Containers')}</h4>
       {#if spawnState === 'loading'}
-        <p class="muted small">Checking the wiki…</p>
+        <p class="muted small">{_('Checking the wiki…')}</p>
       {:else if spawnInfo?.containers.length}
         <div class="boxes">{#each spawnInfo.containers as c (c)}<span>{c}</span>{/each}</div>
       {:else}
-        <p class="muted small">None listed on the wiki.</p>
+        <p class="muted small">{_('None listed on the wiki.')}</p>
       {/if}
 
-      <h4>Where on the maps</h4>
+      <h4>{_('Where on the maps')}</h4>
       {#if !loose && spawnState === 'loading'}
-        <p class="muted small">Loading…</p>
+        <p class="muted small">{_('Loading…')}</p>
       {:else if !spawnMaps.length}
-        <p class="muted small">No known spawns (bodies or traders only).</p>
+        <p class="muted small">{_('No known spawns (bodies or traders only).')}</p>
       {:else}
         <div class="maptabs">
           {#each spawnMaps as s, i (s.map.id)}
@@ -390,14 +412,16 @@
           {/each}
         </div>
         {#if shown}
-          <div class="mini">
-            {#key shown.map.id + item.id}
+          {#if bigMap}<button class="backdrop" aria-label={_('Close')} onclick={() => (bigMap = false)}></button>{/if}
+          <div class="mini" class:big={bigMap}>
+            <button class="expand" title={bigMap ? _('Close') : _('Enlarge')} onclick={() => (bigMap = !bigMap)}>{bigMap ? '✕' : '⤢'}</button>
+            {#key shown.map.id + item.id + bigMap}
               <GameMapView map={shown.map} config={findMapConfig(app.mapConfigs, shown.map.normalizedName)} markers={spotMarkers} visible={spotVisible} compact />
             {/key}
           </div>
         {/if}
       {/if}
-      <p class="muted small credit">Prices and spawns: tarkov.dev · Containers: <a href={spawnInfo?.url ?? 'https://escapefromtarkov.fandom.com'} target="_blank" rel="noreferrer">EFT wiki</a> (CC BY-SA)</p>
+      <p class="muted small credit">{_('Prices and spawns: tarkov.dev · Containers:')} <a href={spawnInfo?.url ?? 'https://escapefromtarkov.fandom.com'} target="_blank" rel="noreferrer">{_('EFT wiki')}</a> {_('(CC BY-SA)')}</p>
     </aside>
   {/if}
 </div>
@@ -652,6 +676,51 @@
     display: flex;
     gap: 14px;
     position: relative;
+  }
+  .zoomwrap {
+    position: relative;
+    flex: none;
+    cursor: zoom-in;
+  }
+  .lens {
+    position: fixed;
+    z-index: 50;
+    width: 340px;
+    height: 340px;
+    right: calc(max(420px, 34vw) + 20px);
+    top: 70px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background-color: var(--panel-2);
+    background-size: 300%;
+    background-repeat: no-repeat;
+    box-shadow: 0 8px 30px #000a;
+    pointer-events: none;
+  }
+  .mini {
+    position: relative;
+  }
+  .mini.big {
+    position: fixed;
+    z-index: 60;
+    inset: 6vh 6vw;
+    height: auto;
+    background: var(--bg);
+  }
+  .expand {
+    position: absolute;
+    z-index: 1000;
+    top: 6px;
+    right: 6px;
+    padding: 0 7px;
+  }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: #000a;
+    border: none;
+    border-radius: 0;
   }
   .ph img {
     width: 128px;

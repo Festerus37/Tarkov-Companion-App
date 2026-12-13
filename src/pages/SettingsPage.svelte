@@ -1,9 +1,18 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   // Settings: game folders (auto-found, with overrides) and what the app reads from them.
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
   import { inTauri, pickFolder } from '../lib/eft/native';
   import { eft } from '../lib/stores/eft.svelte';
   import { settings, type Settings } from '../lib/stores/settings.svelte';
+  import { i18n, type Lang } from '../lib/i18n/index.svelte';
+  import { app } from '../lib/stores/app.svelte';
+  import { tour } from '../lib/tour/tour.svelte';
+  function setLang(l: Lang) {
+    if (l === i18n.lang) return;
+    i18n.set(l);
+    void app.load();
+  }
 
   async function pick(key: 'logsPath' | 'screenshotsPath', title: string) {
     const dir = await pickFolder(title);
@@ -26,57 +35,67 @@
 </script>
 
 <div class="scroll-page settings">
-  <h1>Settings</h1>
+  <h1>{_('Settings')}</h1>
 
   <section>
-    <h2>Game folders</h2>
-    {#if !inTauri}<p class="muted">Only available in the desktop app.</p>{/if}
-    <div class="folder">
-      <span class="lbl">Logs</span>
-      <code class:none={!eft.logsPath}>{eft.logsPath || 'Not found'}</code>
-      {#if !settings.s.logsPath && eft.detected?.logs}<span class="tag good">auto</span>{/if}
-      <button onclick={() => pick('logsPath', 'Escape from Tarkov Logs folder')} disabled={!inTauri}>Change…</button>
-      {#if settings.s.logsPath}<button class="link" onclick={() => reset('logsPath')}>Use auto</button>{/if}
-    </div>
-    <div class="folder">
-      <span class="lbl">Screenshots</span>
-      <code class:none={!eft.screenshotsPath || !eft.shotsExist}>{eft.screenshotsPath || 'Not found'}</code>
-      {#if !eft.shotsExist}<span class="tag warn" title="The game creates it with your first in-game screenshot">not created yet</span>{:else if !settings.s.screenshotsPath && eft.detected?.screenshots}<span class="tag good">auto</span>{/if}
-      <button onclick={() => pick('screenshotsPath', 'Escape from Tarkov Screenshots folder')} disabled={!inTauri}>Change…</button>
-      {#if settings.s.screenshotsPath}<button class="link" onclick={() => reset('screenshotsPath')}>Use auto</button>{/if}
+    <h2>{_('Language')}</h2>
+    <div class="langs">
+      <button class:on={i18n.lang === 'en'} onclick={() => setLang('en')}>English</button>
+      <button class:on={i18n.lang === 'sk'} onclick={() => setLang('sk')}>Slovenčina</button>
+      <span class="grow"></span>
+      <button onclick={() => tour.start()}>{_('Show the tutorial again')}</button>
     </div>
   </section>
 
   <section>
-    <h2>Quest tracking from logs <span class="pill {eft.status}">{STATUS[eft.status]}</span></h2>
-    <label><input type="checkbox" checked={settings.s.logReader} onchange={() => toggle('logReader', true)} /> Read the game's logs</label>
-    <label><input type="checkbox" checked={settings.s.completePrereqs} onchange={() => toggle('completePrereqs')} /> Finishing a quest also ticks the quests it needed</label>
-    <label><input type="checkbox" checked={settings.s.trackStarted} onchange={() => toggle('trackStarted')} /> Track quests when started in game</label>
-    <label><input type="checkbox" checked={settings.s.autoMode} onchange={() => toggle('autoMode')} /> Switch PVE / PVP with the game</label>
+    <h2>{_('Game folders')}</h2>
+    {#if !inTauri}<p class="muted">{_('Only available in the desktop app.')}</p>{/if}
+    <div class="folder">
+      <span class="lbl">{_('Logs')}</span>
+      <code class:none={!eft.logsPath}>{eft.logsPath || _('Not found')}</code>
+      {#if !settings.s.logsPath && eft.detected?.logs}<span class="tag good">{_('auto')}</span>{/if}
+      <button onclick={() => pick('logsPath', 'Escape from Tarkov Logs folder')} disabled={!inTauri}>{_('Change…')}</button>
+      {#if settings.s.logsPath}<button class="link" onclick={() => reset('logsPath')}>{_('Use auto')}</button>{/if}
+    </div>
+    <div class="folder">
+      <span class="lbl">{_('Screenshots')}</span>
+      <code class:none={!eft.screenshotsPath || !eft.shotsExist}>{eft.screenshotsPath || _('Not found')}</code>
+      {#if !eft.shotsExist}<span class="tag warn" title={_('The game creates it with your first in-game screenshot')}>{_('not created yet')}</span>{:else if !settings.s.screenshotsPath && eft.detected?.screenshots}<span class="tag good">{_('auto')}</span>{/if}
+      <button onclick={() => pick('screenshotsPath', 'Escape from Tarkov Screenshots folder')} disabled={!inTauri}>{_('Change…')}</button>
+      {#if settings.s.screenshotsPath}<button class="link" onclick={() => reset('screenshotsPath')}>{_('Use auto')}</button>{/if}
+    </div>
+  </section>
+
+  <section>
+    <h2>{_('Quest tracking from logs')} <span class="pill {eft.status}">{STATUS[eft.status]}</span></h2>
+    <label><input type="checkbox" checked={settings.s.logReader} onchange={() => toggle('logReader', true)} /> {_('Read the game\'s logs')}</label>
+    <label><input type="checkbox" checked={settings.s.completePrereqs} onchange={() => toggle('completePrereqs')} /> {_('Finishing a quest also ticks the quests it needed')}</label>
+    <label><input type="checkbox" checked={settings.s.trackStarted} onchange={() => toggle('trackStarted')} /> {_('Track quests when started in game')}</label>
+    <label><input type="checkbox" checked={settings.s.autoMode} onchange={() => toggle('autoMode')} /> {_('Switch PVE / PVP with the game')}</label>
     {#if eft.error}<p class="err">{eft.error}</p>{/if}
     {#each Object.entries(eft.resetAt) as [m, ts] (m)}
-      <p class="muted small">{m === 'pve' ? 'PVE' : 'PVP'}: wipe/prestige found {ts.slice(0, 16)}; older logs ignored.</p>
+      <p class="muted small">{m === 'pve' ? 'PVE' : 'PVP'}{_(': wipe/prestige found')} {ts.slice(0, 16)}{_('; older logs ignored.')}</p>
     {/each}
-    {#if eft.lastRead}<p class="muted small">Last read {when(eft.lastRead)}{eft.currentMap ? ` · in raid: ${eft.currentMap}` : ''}</p>{/if}
+    {#if eft.lastRead}<p class="muted small">{_('Last read')} {when(eft.lastRead)}{eft.currentMap ? ` · in raid: ${eft.currentMap}` : ''}</p>{/if}
     {#if eft.activity.length}
       <ul class="activity">
         {#each eft.activity as a (a.at + a.text)}<li><span class="muted">{when(a.at)}</span> {a.text}</li>{/each}
       </ul>
     {/if}
-    <ConfirmButton label="Read all logs again" confirmLabel="Re-read every log from the start?" onconfirm={() => eft.resetReader()} />
+    <ConfirmButton label={_('Read all logs again')} confirmLabel={_('Re-read every log from the start?')} onconfirm={() => eft.resetReader()} />
   </section>
 
   <section>
-    <h2>Position pins <span class="pill {eft.shotStatus}">{STATUS[eft.shotStatus]}</span></h2>
-    <label><input type="checkbox" checked={settings.s.screenshotPins} onchange={() => toggle('screenshotPins', true)} /> Screenshot in raid = "you are here" pin on the maps, shared with the squad</label>
-    <label><input type="checkbox" checked={settings.s.deletePinShots} onchange={() => toggle('deletePinShots')} /> Delete ping screenshots after use</label>
+    <h2>{_('Position pins')} <span class="pill {eft.shotStatus}">{_(STATUS[eft.shotStatus])}</span></h2>
+    <label><input type="checkbox" checked={settings.s.screenshotPins} onchange={() => toggle('screenshotPins', true)} /> {_('Screenshot in raid = "you are here" pin on the planner, shared with the squad')}</label>
+    <label><input type="checkbox" checked={settings.s.deletePinShots} onchange={() => toggle('deletePinShots')} /> {_('Delete ping screenshots after use')}</label>
     <div class="folder">
       <ConfirmButton
-        label="Delete ping screenshots ({eft.pinShots.length})"
-        confirmLabel="Permanently delete {eft.pinShots.length} screenshots?"
+        label={_('Delete ping screenshots ({n})', { n: eft.pinShots.length })}
+        confirmLabel={_('Permanently delete {n} screenshots?', { n: eft.pinShots.length })}
         onconfirm={async () => (deleted = await eft.deletePinShots())}
       />
-      {#if deleted !== null}<span class="muted small">Deleted {deleted}.</span>{/if}
+      {#if deleted !== null}<span class="muted small">{_('Deleted')} {deleted}.</span>{/if}
     </div>
   </section>
 </div>
@@ -84,6 +103,18 @@
 <style>
   .settings {
     max-width: 880px;
+  }
+  .langs {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .langs button.on {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .grow {
+    flex: 1;
   }
   h1 {
     margin: 0 0 16px;

@@ -216,9 +216,59 @@ pub fn delete_shots(paths: &[String]) -> u32 {
     n
 }
 
+fn is_image(p: &Path) -> bool {
+    matches!(
+        p.extension().map(|x| x.to_string_lossy().to_ascii_lowercase()).as_deref(),
+        Some("png" | "jpg" | "jpeg" | "bmp")
+    )
+}
+
+/// True if `file` sits directly in `dir`.
+fn directly_in(file: &Path, dir: &str) -> bool {
+    match (file.parent().and_then(|p| p.canonicalize().ok()), Path::new(dir).canonicalize().ok()) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Bytes of a screenshot in the screenshots folder (the stats reader).
+pub fn read_image(path: &str, dir: &str) -> Result<Vec<u8>, String> {
+    let p = Path::new(path);
+    if !is_image(p) || !directly_in(p, dir) {
+        return Err("only screenshots in the screenshots folder can be read".into());
+    }
+    let len = fs::metadata(p).map_err(|e| e.to_string())?.len();
+    if len > 40 * 1024 * 1024 {
+        return Err("image too large".into());
+    }
+    fs::read(p).map_err(|e| e.to_string())
+}
+
+/// Deletes one screenshot from the screenshots folder (after its stats were read).
+pub fn delete_image(path: &str, dir: &str) -> bool {
+    let p = Path::new(path);
+    is_image(p) && directly_in(p, dir) && fs::remove_file(p).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn images_only_from_the_folder() {
+        let dir = std::env::temp_dir().join("eft_img_test");
+        let _ = fs::create_dir_all(&dir);
+        let f = dir.join("stats.png");
+        fs::write(&f, b"png").unwrap();
+        let d = dir.to_string_lossy().into_owned();
+        assert_eq!(read_image(&f.to_string_lossy(), &d).unwrap(), b"png");
+        assert!(read_image(&f.to_string_lossy(), &std::env::temp_dir().to_string_lossy()).is_err());
+        let txt = dir.join("x.txt");
+        fs::write(&txt, b"x").unwrap();
+        assert!(read_image(&txt.to_string_lossy(), &d).is_err());
+        assert!(delete_image(&f.to_string_lossy(), &d));
+        assert!(!f.exists());
+    }
 
     #[test]
     fn lists_and_reads_logs() {

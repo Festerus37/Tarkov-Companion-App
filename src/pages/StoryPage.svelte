@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   import SquadLegend from '../lib/components/SquadLegend.svelte';
   import { squad } from '../lib/stores/squad.svelte';
   import type { StoryProgress } from '../lib/stores/story.svelte';
@@ -268,12 +269,12 @@
 <div class="story">
   <header class="bar-top">
     <div>
-      <div class="kicker">Escape from Tarkov · {app.mode === 'pve' ? 'PVE' : 'PVP'}</div>
-      <h1>Story</h1>
+      <div class="kicker">{_('Escape from Tarkov ·')} {app.mode === 'pve' ? 'PVE' : 'PVP'}</div>
+      <h1>{_('Story')}</h1>
     </div>
     <div class="sum">
-      <span><b>{chaptersDone}</b>/{sideCount} chapters</span>
-      <span><b>{endingsDone}</b>/4 endings</span>
+      <span><b>{chaptersDone}</b>/{sideCount} {_('chapters')}</span>
+      <span><b>{endingsDone}</b>{_('/4 endings')}</span>
       <span class="reach">{#each ENDINGS as e (e.id)}{@render endingChip(e.id)}{/each}</span>
       <ConfirmButton class="reset" label="New run" confirmLabel="Clear chapters and choices?" onconfirm={() => story.resetRun()} />
     </div>
@@ -324,7 +325,7 @@
               {#each n.lines ?? [] as l (l)}<span class="ln">{l}</span>{/each}
               {#if n.sub}<span class="ev">{n.sub}</span>{/if}
               <span class="bar"><i style="width:{pr.pct}%"></i></span>
-              <span class="count">{pr.pct === 100 ? 'Complete' : pr.total ? `${pr.done}/${pr.total} steps · open` : 'Open chapter'}</span>
+              <span class="count">{pr.pct === 100 ? _('Complete') : pr.total ? `${pr.done}/${pr.total} steps · open` : _('Open chapter')}</span>
               {#if mates.length}
                 <span class="sqd">{#each chapterDots(c) as m (m.name)}<i class:done={m.pct === 100} style="--c:{m.color}" title="{m.name}: {m.pct}%"></i>{/each}</span>
               {/if}
@@ -348,14 +349,14 @@
           <div class="node ending" class:off class:got={story.endingDone(e.id)} style="left:{n.x}px;top:{n.y}px;width:{W(n)}px;--c:{e.color}" use:measure={n.id}>
             <b>{e.name}</b>
             <i>{e.subtitle}</i>
-            <label><input type="checkbox" checked={story.endingDone(e.id)} onchange={() => story.toggleEnding(e.id)} /> Reached</label>
+            <label><input type="checkbox" checked={story.endingDone(e.id)} onchange={() => story.toggleEnding(e.id)} /> {_('Reached')}</label>
             {#if mates.some((m) => m.p.endings[e.id])}
               <span class="sqd">{#each mates.filter((m) => m.p.endings[e.id]) as m (m.name)}<i class="done" style="--c:{m.color}" title="{m.name} reached it"></i>{/each}</span>
             {/if}
           </div>
         {:else}
           <div class="node {n.kind}" class:off style="left:{n.x}px;top:{n.y}px;width:{W(n)}px" use:measure={n.id}>
-            {#if n.when}<span class="cv">{n.when === 'case-kept' ? 'Kept the case' : 'Gave the case'}</span>{/if}
+            {#if n.when}<span class="cv">{n.when === 'case-kept' ? _('Kept the case') : _('Gave the case')}</span>{/if}
             <b>{n.title}</b>
             {#if n.sub}<small>{n.sub}</small>{/if}
           </div>
@@ -365,35 +366,35 @@
 
     <div class="legendbox"><SquadLegend /></div>
     <div class="tools">
-      <button onclick={() => zoomBtn(1.25)} title="Zoom in">+</button>
-      <button onclick={() => zoomBtn(0.8)} title="Zoom out">−</button>
-      <button onclick={fit} title="Show everything">Fit</button>
-      <button onclick={home} title="Back to the start">Start</button>
+      <button onclick={() => zoomBtn(1.25)} title={_('Zoom in')}>+</button>
+      <button onclick={() => zoomBtn(0.8)} title={_('Zoom out')}>−</button>
+      <button onclick={fit} title={_('Show everything')}>{_('Fit')}</button>
+      <button onclick={home} title={_('Back to the start')}>{_('Start')}</button>
     </div>
     <p class="credit">
-      Chapters and steps: <a href="https://escapefromtarkov.fandom.com/wiki/Story_chapters" target="_blank" rel="noreferrer">Escape from Tarkov Wiki</a> (CC BY-SA). Ticked by hand.
+      {_('Chapters and steps:')} <a href="https://escapefromtarkov.fandom.com/wiki/Story_chapters" target="_blank" rel="noreferrer">{_('Escape from Tarkov Wiki')}</a> {_('(CC BY-SA). Ticked by hand.')}
     </p>
   </div>
 </div>
 
 {#if open}
-  <button class="scrim" aria-label="Close chapter" onclick={() => router.go(closeHref)}></button>
+  <button class="scrim" aria-label={_('Close chapter')} onclick={() => router.go(closeHref)}></button>
   {#key open.id}
-    <aside class="panel" transition:fly={{ x: 600, duration: 220 }} aria-label="Chapter">
+    <aside class="panel" transition:fly={{ x: 600, duration: 220 }} aria-label={_('Chapter')}>
       <header>
         <div>
-          <div class="kicker">{open.kind === 'main' ? 'Main line' : 'Side chapter'}</div>
+          <div class="kicker">{open.kind === 'main' ? _('Main line') : _('Side chapter')}</div>
           <h2>{open.title}</h2>
         </div>
-        <a class="x" href={closeHref} title="Close (Esc)">✕</a>
+        <a class="x" href={closeHref} title={_('Close (Esc)')}>✕</a>
       </header>
       {#if banners[open.wiki]}<img class="banner" src={banners[open.wiki]} alt="" referrerpolicy="no-referrer" />{/if}
       <div class="facts">
-        <div><span>Starts</span><b>{open.start}</b></div>
-        {#if open.dependsOn}<div><span>Depends on</span><b>{open.dependsOn}</b></div>{/if}
-        {#if open.evidence}<div><span>Evidence</span><b>{open.evidence.join(', ')}</b></div>{/if}
+        <div><span>{_('Starts')}</span><b>{open.start}</b></div>
+        {#if open.dependsOn}<div><span>{_('Depends on')}</span><b>{open.dependsOn}</b></div>{/if}
+        {#if open.evidence}<div><span>{_('Evidence')}</span><b>{open.evidence.join(', ')}</b></div>{/if}
       </div>
-      <label class="whole"><input type="checkbox" checked={story.chapterDone(open.id)} onchange={() => story.toggleChapter(open.id)} /> Whole chapter completed</label>
+      <label class="whole"><input type="checkbox" checked={story.chapterDone(open.id)} onchange={() => story.toggleChapter(open.id)} /> {_('Whole chapter completed')}</label>
 
       {#each decisionsOf(open.id) as d (d.id)}
         <div class="dec" class:inactive={!active(d)}>
@@ -406,7 +407,7 @@
         </div>
       {/each}
 
-      <h4>Steps</h4>
+      <h4>{_('Steps')}</h4>
       {#if openWiki}
         <ul class="steps">
           {#each openWiki.lines as l, i (i)}
@@ -414,7 +415,7 @@
               <li class="step" class:dim={openDim[i]} class:opt={l.optional} style="--d:{l.depth}">
                 <label>
                   <input type="checkbox" checked={story.chapterDone(open.id) || story.stepDone(l.key)} disabled={story.chapterDone(open.id)} onchange={() => story.toggleStep(l.key)} />
-                  <span>{#if l.optional}<em>Optional</em> {/if}{l.text}</span>
+                  <span>{#if l.optional}<em>{_('Optional')}</em> {/if}{l.text}</span>
                 </label>
               </li>
             {:else if l.kind === 'branch'}
@@ -431,11 +432,11 @@
             {/if}
           {/each}
         </ul>
-        <p class="src"><a href={openWiki.url} target="_blank" rel="noreferrer">Full guide on the Escape from Tarkov Wiki</a> (CC BY-SA)</p>
+        <p class="src"><a href={openWiki.url} target="_blank" rel="noreferrer">{_('Full guide on the Escape from Tarkov Wiki')}</a> {_('(CC BY-SA)')}</p>
       {:else if wikiErr[open.id]}
-        <p class="muted">Couldn't load the steps from the wiki: {wikiErr[open.id]}</p>
+        <p class="muted">{_('Couldn\'t load the steps from the wiki:')} {wikiErr[open.id]}</p>
       {:else}
-        <p class="muted">Loading steps…</p>
+        <p class="muted">{_('Loading steps…')}</p>
       {/if}
     </aside>
   {/key}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   import SquadLegend from '../lib/components/SquadLegend.svelte';
   import QuestDetail from './QuestDetail.svelte';
   import QuestInfo from './QuestInfo.svelte';
@@ -14,7 +15,8 @@
 
   // List filters (kept in memory for the session; bookmarks can add URL filters later).
   let q = $state('');
-  let status = $state<'started' | 'available' | 'completed' | 'tracked' | 'shared' | 'any'>('started');
+  // Started quests first; before any are known (new install), what can be taken.
+  let status = $state<'started' | 'available' | 'completed' | 'tracked' | 'shared' | 'any'>(app.progress.started?.length ? 'started' : 'available');
   let trader = $state('');
   let map = $state('');
   let kappaOnly = $state(false);
@@ -62,36 +64,36 @@
     {#if mapView}<QuestDetail {task} />{:else}<QuestInfo {task} />{/if}
   {/key}
 {:else if questId}
-  <div class="scroll-page"><p>Quest not found in {app.mode === 'pve' ? 'PVE' : 'PVP'} data. <a href={href('quests')}>Back to quests</a></p></div>
+  <div class="scroll-page"><p>{_('Quest not found in')} {app.mode === 'pve' ? 'PVE' : 'PVP'} {_('data.')} <a href={href('quests')}>{_('Back to quests')}</a></p></div>
 {:else}
   <div class="scroll-page">
     <div class="filters">
-      <input placeholder="Filter quests…" bind:value={q} />
+      <input placeholder={_('Filter quests…')} bind:value={q} />
       <select bind:value={status}>
-        <option value="started">Started</option>
-        <option value="available">Available</option>
-        <option value="completed">Finished</option>
-        <option value="any">All</option>
-        <option value="tracked">Tracked</option>
-        {#if squad.session}<option value="shared">Shared with squad</option>{/if}
+        <option value="started">{_('Started')}</option>
+        <option value="available">{_('Available')}</option>
+        <option value="completed">{_('Finished')}</option>
+        <option value="any">{_('All')}</option>
+        <option value="tracked">{_('Tracked')}</option>
+        {#if squad.session}<option value="shared">{_('Shared with squad')}</option>{/if}
       </select>
       <select bind:value={trader}>
-        <option value="">All traders</option>
+        <option value="">{_('All traders')}</option>
         {#each traders as t (t)}<option>{t}</option>{/each}
       </select>
       <select bind:value={map}>
-        <option value="">All maps</option>
+        <option value="">{_('All maps')}</option>
         {#each maps as [id, name] (id)}<option value={id}>{name}</option>{/each}
       </select>
-      <label><input type="checkbox" bind:checked={kappaOnly} /> Kappa only</label>
-      <span class="muted">{filtered.length} quests · level {app.progress.level}</span>
+      <label><input type="checkbox" bind:checked={kappaOnly} /> {_('Kappa only')}</label>
+      <span class="muted">{filtered.length} {_('quests · level')} {app.progress.level}</span>
       <span style="flex:1"></span>
       <SquadLegend />
     </div>
 
     <table>
       <thead>
-        <tr><th>Quest</th><th>Trader</th><th title="Trader loyalty level needed to get the quest">Loyalty</th><th>Maps</th><th>Lvl</th><th>Status</th>{#if squad.session}<th>Squad</th>{/if}<th></th></tr>
+        <tr><th>{_('Quest')}</th><th>{_('Trader')}</th><th title={_('Trader loyalty level needed to get the quest')}>{_('Loyalty')}</th><th>{_('Maps')}</th><th>{_('Lvl')}</th><th>{_('Status')}</th>{#if squad.session}<th>{_('Squad')}</th>{/if}<th></th></tr>
       </thead>
       <tbody>
         {#each filtered as t (t.id)}
@@ -99,14 +101,14 @@
           <tr>
             <td>
               <a href={href('quests', t.id)}>{t.name}</a>
-              {#if t.kappaRequired}<span class="tag">Kappa</span>{/if}
-              {#if t.lightkeeperRequired}<span class="tag">LK</span>{/if}
+              {#if t.kappaRequired}<span class="tag">{_('Kappa')}</span>{/if}
+              {#if t.lightkeeperRequired}<span class="tag">{_('LK')}</span>{/if}
             </td>
             <td class="muted">{t.trader.name}</td>
             <td class="muted">{loyalty(t) || '–'}</td>
             <td class="muted">{questMaps(t).map((m) => app.mapsByName.get(m)?.name ?? m).join(', ') || 'Any'}</td>
             <td class="muted">{t.minPlayerLevel ?? ''}</td>
-            <td>{#if STATUS_LABEL[st]}<span class="tag {STATUS_TAG[st]}">{STATUS_LABEL[st]}</span>{/if}</td>
+            <td>{#if STATUS_LABEL[st]}<span class="tag {STATUS_TAG[st]}">{_(STATUS_LABEL[st])}</span>{/if}</td>
             {#if squad.session}
               <td class="dots">
                 {#each questDots(t.id) as d (d.name + d.color)}
@@ -116,12 +118,12 @@
             {/if}
             <td class="actions">
               {#if st !== 'completed'}
-                <button class="track" class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
-                  {app.trackedSet.has(t.id) ? 'Tracked' : 'Track'}
+                <button class="track" data-tour="track" class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
+                  {app.trackedSet.has(t.id) ? _('Tracked') : _('Track')}
                 </button>
-                <button class="track done" onclick={() => app.setCompleted(t.id, true)}>Complete</button>
+                <button class="track done" onclick={() => app.setCompleted(t.id, true)}>{_('Complete')}</button>
               {:else}
-                <button class="track" title="Mark as not completed" onclick={() => app.setCompleted(t.id, false)}>Undo complete</button>
+                <button class="track" title={_('Mark as not completed')} onclick={() => app.setCompleted(t.id, false)}>{_('Undo complete')}</button>
               {/if}
             </td>
           </tr>

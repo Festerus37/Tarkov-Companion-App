@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Raid Planner entry: a full-window "Select location" chart in the spirit of
   // the in-game screen. Label positions follow Tomas's reference screenshot;
   // the background is our own drawing (RegionArt). Dotted lines are the
@@ -77,7 +78,7 @@
     {#each placed as m (m.id)}
       {@const [x, y] = SPOTS[m.normalizedName]}
       {@const n = count(m)}
-      <a href={href(m)} class="loc" class:has={n > 0} class:hot={hover?.id === m.id} onmouseenter={() => (hover = m)} onmouseleave={() => (hover = null)} onfocus={() => (hover = m)} onblur={() => (hover = null)}>
+      <a href={href(m)} data-tour="loc-{m.normalizedName}" class="loc" class:has={n > 0} class:hot={hover?.id === m.id} onmouseenter={() => (hover = m)} onmouseleave={() => (hover = null)} onfocus={() => (hover = m)} onblur={() => (hover = null)}>
         {#if m.normalizedName === 'icebreaker'}
           <path class="ship" d="M{x - 26} {y + 16} h52 l-8 10 h-36Z M{x - 6} {y + 4} h14 v12 h-14Z" />
         {/if}
@@ -105,13 +106,13 @@
         <h3>{hover.name}</h3>
         <div class="stats">
           {#if hoverCard?.difficulty}<span>{hoverCard.difficulty}</span>{/if}
-          {#if (app.mode === 'pve' ? hoverCard?.pveMinutes : null) ?? hover.raidDuration}<span>⏱ {(app.mode === 'pve' ? hoverCard?.pveMinutes : null) ?? hover.raidDuration} min</span>{/if}
+          {#if (app.mode === 'pve' ? hoverCard?.pveMinutes : null) ?? hover.raidDuration}<span>⏱ {(app.mode === 'pve' ? hoverCard?.pveMinutes : null) ?? hover.raidDuration} {_('min')}</span>{/if}
           {#if (app.mode === 'pve' ? hoverCard?.pvePlayers : null) ?? hover.players}<span>👥 {(app.mode === 'pve' ? hoverCard?.pvePlayers : null) ?? hover.players}</span>{/if}
         </div>
-        <p>{count(hover) > 0 ? `${count(hover)} tracked quest${count(hover) === 1 ? '' : 's'}` : 'No tracked quests here'}</p>
+        <p>{count(hover) > 0 ? `${count(hover)} tracked quest${count(hover) === 1 ? '' : 's'}` : _('No tracked quests here')}</p>
       </div>
     {:else if totalTracked === 0}
-      <div class="ibody"><p>No tracked quests yet. Track some on the Quests page.</p></div>
+      <div class="ibody"><p>{_('No tracked quests yet. Track some on the Quests page.')}</p></div>
     {/if}
   </aside>
   {/if}

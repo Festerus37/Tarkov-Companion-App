@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tarkov Companion",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "identifier": "app.tarkovcompanion.squad",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://json.tarkov.dev https://api.tarkov.dev https://assets.tarkov.dev https://raw.githubusercontent.com https://escapefromtarkov.fandom.com https://yimfbtjzbzhvmokfppeb.supabase.co ipc: http://ipc.localhost; img-src 'self' data: blob: https://assets.tarkov.dev https://static.wikia.nocookie.net; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' https://json.tarkov.dev https://api.tarkov.dev https://assets.tarkov.dev https://raw.githubusercontent.com https://escapefromtarkov.fandom.com https://yimfbtjzbzhvmokfppeb.supabase.co ipc: http://ipc.localhost; img-src 'self' data: blob: https://assets.tarkov.dev https://static.wikia.nocookie.net; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:"
     }
   },
   "bundle": {

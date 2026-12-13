@@ -193,6 +193,8 @@ export interface HideoutStation {
   id: string;
   name: string;
   normalizedName: string;
+  /** tarkov.dev station icon. */
+  image?: string;
   levels: HideoutLevel[];
 }
 

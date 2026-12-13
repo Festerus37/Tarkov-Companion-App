@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   import SquadDots from '../lib/components/SquadDots.svelte';
   import ObjectiveItems from '../lib/components/ObjectiveItems.svelte';
   import { squad } from '../lib/stores/squad.svelte';
@@ -101,7 +102,7 @@
 {#snippet rewardList(r: Rewards)}
   <ul class="rewards">
     {#each r.traderStanding as s, i (i)}
-      <li><span class="ico">⇧</span>{s.trader} rep <b class:good={s.standing > 0} class:bad={s.standing < 0}>{sign(s.standing)}</b></li>
+      <li><span class="ico">⇧</span>{s.trader} {_('rep')} <b class:good={s.standing > 0} class:bad={s.standing < 0}>{sign(s.standing)}</b></li>
     {/each}
     {#each r.items as it, i (i)}
       <li>
@@ -112,20 +113,20 @@
     {#each r.offerUnlock as o, i (i)}
       <li>
         <img src={o.item.iconLink} alt="" width="32" height="32" loading="lazy" />
-        <span>Unlocks purchase: {o.item.name} <span class="muted">at {o.trader} LL{o.level}</span></span>
+        <span>{_('Unlocks purchase:')} {o.item.name} <span class="muted">{_('at')} {o.trader} {_('LL')}{o.level}</span></span>
       </li>
     {/each}
     {#each r.craftUnlock as o, i (i)}
       <li>
         <img src={o.item.iconLink} alt="" width="32" height="32" loading="lazy" />
-        <span>Unlocks craft: {o.count > 1 ? `${o.count}× ` : ''}{o.item.name} <span class="muted">at {o.station} level {o.level}</span></span>
+        <span>{_('Unlocks craft:')} {o.count > 1 ? `${o.count}× ` : ''}{o.item.name} <span class="muted">{_('at')} {o.station} {_('level')} {o.level}</span></span>
       </li>
     {/each}
     {#each r.skillLevelReward as s, i (i)}
-      <li><span class="ico">★</span>{s.skill} skill <b class="good">+{s.level}</b></li>
+      <li><span class="ico">★</span>{s.skill} {_('skill')} <b class="good">+{s.level}</b></li>
     {/each}
     {#each r.traderUnlock as t, i (i)}
-      <li><span class="ico">⚑</span>Unlocks trader: {t}</li>
+      <li><span class="ico">⚑</span>{_('Unlocks trader:')} {t}</li>
     {/each}
     {#each r.other as t, i (i)}
       <li><span class="ico">◆</span>{t}</li>
@@ -136,40 +137,40 @@
 <div class="scroll-page">
   <div class="page">
     <article>
-      <a class="back" href={href('quests')}>← Quests</a>
+      <a class="back" href={href('quests')}>{_('← Quests')}</a>
       <h1>{task.name}</h1>
       <p class="lead muted">
-        Quest from <b>{task.trader.name}</b>{maps.length ? ` on ${maps.map((m) => m.name).join(', ')}` : ''}.
+        {_('Quest from')} <b>{task.trader.name}</b>{maps.length ? ` on ${maps.map((m) => m.name).join(', ')}` : ''}.
       </p>
 
       {#if wiki?.startQuote}
         <blockquote>{wiki.startQuote}</blockquote>
       {:else if wikiLoading}
-        <p class="muted small">Loading dialogue and guide from the wiki…</p>
+        <p class="muted small">{_('Loading dialogue and guide from the wiki…')}</p>
       {/if}
 
-      <h2>Objectives</h2>
+      <h2>{_('Objectives')}</h2>
       {#if useWikiList}
         <ul class="wiki-list">
           {#each wikiObjectives as w, i (i)}<li>{w}</li>{/each}
         </ul>
         <details class="steps">
-          <summary>Trackable steps ({devObjectives.length}): tick these, they drive the map and Raid Planner</summary>
+          <summary>{_('Trackable steps (')}{devObjectives.length}{_('): tick these, they drive the map and Raid Planner')}</summary>
       <ol class="objectives">
         {#each devObjectives as o (o.id)}
           {@const done = app.objectiveSet.has(o.id)}
           <li class:done>
-            <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title="Objective done" />
+            <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title={_('Objective done')} />
             <div class="obj">
               <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span><SquadDots taskId={task.id} objectiveId={o.id} />
-              {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title="Show on map">⌖ map</a>{/if}
+              {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title={_('Show on map')}>{_('⌖ map')}</a>{/if}
               {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
-                <div class="muted small">Quest item: {o.questItem.name}</div>
+                <div class="muted small">{_('Quest item:')} {o.questItem.name}</div>
               {/if}
               <ObjectiveItems {o} {task} />
               {#if o.requiredKeys?.length}
                 <div class="muted small">
-                  Keys: {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
+                  {_('Keys:')} {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
                 </div>
               {/if}
             </div>
@@ -182,17 +183,17 @@
         {#each devObjectives as o (o.id)}
           {@const done = app.objectiveSet.has(o.id)}
           <li class:done>
-            <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title="Objective done" />
+            <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title={_('Objective done')} />
             <div class="obj">
               <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span><SquadDots taskId={task.id} objectiveId={o.id} />
-              {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title="Show on map">⌖ map</a>{/if}
+              {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title={_('Show on map')}>{_('⌖ map')}</a>{/if}
               {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
-                <div class="muted small">Quest item: {o.questItem.name}</div>
+                <div class="muted small">{_('Quest item:')} {o.questItem.name}</div>
               {/if}
               <ObjectiveItems {o} {task} />
               {#if o.requiredKeys?.length}
                 <div class="muted small">
-                  Keys: {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
+                  {_('Keys:')} {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
                 </div>
               {/if}
             </div>
@@ -201,13 +202,13 @@
       </ol>
       {/if}
 
-      <h2>Rewards</h2>
+      <h2>{_('Rewards')}</h2>
       <ul class="rewards">
         {#if task.experience}<li><span class="ico">✚</span><b>+{num(task.experience)}</b>&nbsp;EXP</li>{/if}
       </ul>
       {#if task.finishRewards}{@render rewardList(task.finishRewards)}{/if}
       {#if hasRewards(task.startRewards)}
-        <h3>Given when you accept it</h3>
+        <h3>{_('Given when you accept it')}</h3>
         {@render rewardList(task.startRewards!)}
       {/if}
       {#if wiki?.finishQuote}<blockquote>{wiki.finishQuote}</blockquote>{/if}
@@ -233,13 +234,13 @@
       {/each}
 
       {#if keys.length}
-        <h2>Keys needed</h2>
+        <h2>{_('Keys needed')}</h2>
         <ul class="rewards">
           {#each keys as k (k.id)}
             <li>
               {#if k.iconLink}<img src={k.iconLink} alt="" width="32" height="32" loading="lazy" />{/if}
               {k.name}
-              <button class="mini" onclick={() => cart.add(k, 1, false, `Quest: ${task.name}`)}>+ Cart</button>
+              <button class="mini" onclick={() => cart.add(k, 1, false, `Quest: ${task.name}`)}>{_('+ Cart')}</button>
             </li>
           {/each}
         </ul>
@@ -249,18 +250,18 @@
         <div class="chain">
           {#if prereqs.length}
             <div>
-              <h3>Comes after</h3>
+              <h3>{_('Comes after')}</h3>
               {#each prereqs as p, i (i)}
                 <div>
                   <a href={href('quests', p.req.task!.id)}>{p.req.task!.name}</a>
-                  {#if p.t && STATUS_LABEL[app.questStatus(p.t)]}<span class="tag" class:good={app.questStatus(p.t) === 'completed'}>{STATUS_LABEL[app.questStatus(p.t)]}</span>{/if}
+                  {#if p.t && STATUS_LABEL[app.questStatus(p.t)]}<span class="tag" class:good={app.questStatus(p.t) === 'completed'}>{_(STATUS_LABEL[app.questStatus(p.t)])}</span>{/if}
                 </div>
               {/each}
             </div>
           {/if}
           {#if unlocks.length}
             <div>
-              <h3>Leads to</h3>
+              <h3>{_('Leads to')}</h3>
               {#each unlocks as u (u.id)}
                 <div><a href={href('quests', u.id)}>{u.name}</a> <span class="muted small">{u.trader.name}</span></div>
               {/each}
@@ -271,12 +272,12 @@
 
       <p class="credit muted small">
         {#if wiki}
-          Dialogue, guide and pictures: <a href={wiki.url} target="_blank" rel="noreferrer">Escape from Tarkov Wiki</a> (CC BY-SA 3.0).
+          {_('Dialogue, guide and pictures:')} <a href={wiki.url} target="_blank" rel="noreferrer">{_('Escape from Tarkov Wiki')}</a> {_('(CC BY-SA 3.0).')}
         {:else if wikiError}
-          Couldn't load the wiki page ({wikiError}).
-          {#if task.wikiLink}<a href={task.wikiLink} target="_blank" rel="noreferrer">Open it in the browser</a>.{/if}
+          {_('Couldn\'t load the wiki page (')}{wikiError}).
+          {#if task.wikiLink}<a href={task.wikiLink} target="_blank" rel="noreferrer">{_('Open it in the browser')}</a>.{/if}
         {/if}
-        Quest data: tarkov.dev.
+        {_('Quest data: tarkov.dev.')}
       </p>
     </article>
 
@@ -286,31 +287,31 @@
         {#if banner}
           <img class="banner" src={banner} alt="" onerror={() => (bannerFailed = true)} />
         {/if}
-        <div class="box-head">Quest data</div>
+        <div class="box-head">{_('Quest data')}</div>
         <dl>
-          <dt>Given by</dt>
+          <dt>{_('Given by')}</dt>
           <dd class="trader">
             {#if task.trader.imageLink}<img src={task.trader.imageLink} alt="" width="22" height="22" />{/if}
             {task.trader.name}
           </dd>
-          <dt>Location</dt>
+          <dt>{_('Location')}</dt>
           <dd>{maps.map((m) => m.name).join(', ') || 'Any'}</dd>
-          {#if task.factionName && task.factionName !== 'Any'}<dt>Faction</dt><dd>{task.factionName} only</dd>{/if}
+          {#if task.factionName && task.factionName !== 'Any'}<dt>{_('Faction')}</dt><dd>{task.factionName} {_('only')}</dd>{/if}
         </dl>
-        <div class="box-head">Requirements</div>
+        <div class="box-head">{_('Requirements')}</div>
         <dl>
-          <dt>Level</dt>
+          <dt>{_('Level')}</dt>
           <dd>{task.minPlayerLevel ?? 1}</dd>
-          <dt>Loyalty level</dt>
+          <dt>{_('Loyalty level')}</dt>
           <dd>
-            {task.trader.name} LL{loyalty.level}
-            {#each loyalty.others as r, i (i)}<br />{r.trader} LL{r.level}{/each}
+            {task.trader.name} {_('LL')}{loyalty.level}
+            {#each loyalty.others as r, i (i)}<br />{r.trader} {_('LL')}{r.level}{/each}
             {#if loyalty.level !== loyalty.devLevel}
-              <br /><span class="muted small" title="The wiki and tarkov.dev disagree; the wiki's value is shown">tarkov.dev says LL{loyalty.devLevel}</span>
+              <br /><span class="muted small" title={_('The wiki and tarkov.dev disagree; the wiki\'s value is shown')}>{_('tarkov.dev says LL')}{loyalty.devLevel}</span>
             {/if}
           </dd>
           {#if squad.others.length}
-            <dt>Squad</dt>
+            <dt>{_('Squad')}</dt>
             <dd class="sq">
               {#each squad.others as m (m.id)}
                 <span style="color:{m.color}">● {m.name}</span>
@@ -319,22 +320,22 @@
             </dd>
           {/if}
           {#if task.kappaRequired || task.lightkeeperRequired}
-            <dt>Needed for</dt>
-            <dd>{[task.kappaRequired && 'Kappa', task.lightkeeperRequired && 'Lightkeeper'].filter(Boolean).join(', ')}</dd>
+            <dt>{_('Needed for')}</dt>
+            <dd>{[task.kappaRequired && _('Kappa'), task.lightkeeperRequired && _('Lightkeeper')].filter(Boolean).join(', ')}</dd>
           {/if}
         </dl>
 
         <div class="actions">
-          {#if STATUS_LABEL[status]}<span class="tag" class:good={status === 'available'} class:warn={status === 'started'}>{STATUS_LABEL[status]}</span>{/if}
-          {#if status !== 'completed'}<button class:on={app.startedSet.has(task.id)} onclick={() => app.setStarted(task.id)} title="Accepted in game">{app.startedSet.has(task.id) ? 'Started' : 'Start'}</button>{/if}
+          {#if STATUS_LABEL[status]}<span class="tag" class:good={status === 'available'} class:warn={status === 'started'}>{_(STATUS_LABEL[status])}</span>{/if}
+          {#if status !== 'completed'}<button class:on={app.startedSet.has(task.id)} onclick={() => app.setStarted(task.id)} title={_('Accepted in game')}>{app.startedSet.has(task.id) ? _('Started') : _('Start')}</button>{/if}
           {#if status !== 'completed'}
-            <button class:on={tracked} onclick={() => app.toggleTracked(task.id)}>{tracked ? 'Tracked' : 'Track'}</button>
-            <button class="primary" onclick={() => app.setCompleted(task.id, true)}>Complete</button>
+            <button class:on={tracked} onclick={() => app.toggleTracked(task.id)}>{tracked ? _('Tracked') : _('Track')}</button>
+            <button class="primary" onclick={() => app.setCompleted(task.id, true)}>{_('Complete')}</button>
           {:else}
-            <button onclick={() => app.setCompleted(task.id, false)}>Undo complete</button>
+            <button onclick={() => app.setCompleted(task.id, false)}>{_('Undo complete')}</button>
           {/if}
-          <button title="Bookmark" onclick={toggleBookmark}>{bm ? '★' : '☆'}</button>
-          {#if task.wikiLink}<a href={task.wikiLink} target="_blank" rel="noreferrer">Wiki ↗</a>{/if}
+          <button title={_('Bookmark')} onclick={toggleBookmark}>{bm ? '★' : '☆'}</button>
+          {#if task.wikiLink}<a href={task.wikiLink} target="_blank" rel="noreferrer">{_('Wiki ↗')}</a>{/if}
         </div>
       </div>
 
@@ -347,15 +348,15 @@
               {/each}
             </div>
           {/if}
-          <a class="mini-map" href={mapHref()} title="Open on the map">
+          <a class="mini-map" href={mapHref()} title={_('Open on the map')}>
             {#key miniMap.id}
               <GameMapView map={miniMap} config={miniConfig} markers={miniMarkers} visible={miniVisible} compact />
             {/key}
-            <span class="open">Open on map ↗</span>
+            <span class="open">{_('Open on map ↗')}</span>
           </a>
         </div>
       {:else if maps.length}
-        <p class="muted small nomap">No map positions for this quest's objectives, so there's nothing to show on the map.</p>
+        <p class="muted small nomap">{_('No map positions for this quest\'s objectives, so there\'s nothing to show on the map.')}</p>
       {/if}
     </aside>
   </div>

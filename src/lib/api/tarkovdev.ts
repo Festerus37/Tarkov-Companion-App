@@ -2,6 +2,7 @@ import { applyQuestFixes } from './questFixes';
 import { cached } from './cache';
 import { applyMapFixes } from '../map/fixes';
 import { httpText } from './http';
+import { dataLang } from '../i18n/index.svelte';
 import { fetchItems, fetchLooseLoot, fetchModeData, MAP_CONFIG_URL, type LootData, type LooseLoot, type ModeData } from './fetchers';
 import type { GameData, GameMap, GameMode, Task } from './types';
 
@@ -36,7 +37,8 @@ async function loadSnapshot<T>(file: string): Promise<T | null> {
 }
 
 async function loadLive(mode: GameMode, force: boolean, onProgress?: (msg: string) => void): Promise<LoadResult> {
-  const res = await cached<ModeData>(`data6:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
+  const lang = dataLang();
+  const res = await cached<ModeData>(`data7:${mode}:${lang}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress, lang), force);
   return { data: res.value, savedAt: res.savedAt, stale: res.stale };
 }
 
@@ -144,7 +146,10 @@ export async function loadLooseLoot(mode: GameMode): Promise<LooseLoot> {
 
 // ---- items and prices (Loot page) ----
 
+/** tarkov.dev refreshes flea prices every few minutes. */
+const PRICE_MAX_AGE = 15 * 60_000;
+
 export async function loadItems(mode: GameMode, force = false): Promise<{ data: LootData; savedAt: number }> {
-  const res = await cached<LootData>(`items2:${mode}`, SIX_HOURS, () => fetchItems(httpText, mode), force);
+  const res = await cached<LootData>(`items3:${mode}`, PRICE_MAX_AGE, () => fetchItems(httpText, mode), force);
   return { data: res.value, savedAt: res.savedAt };
 }

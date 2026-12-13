@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Interactive map: tarkov.dev SVG (or tiles) as the base, our markers on top.
   // Markers are drawn on a canvas (preferCanvas) so hundreds of them stay cheap
   // on a weak PC. Re-create this component (with {#key}) when the map changes.
@@ -442,9 +443,9 @@
 <div class="map-wrap" class:compact>
   <div class="map" bind:this={el}></div>
   {#if !config}
-    <div class="map-msg">No interactive map exists for {map.name} yet.</div>
+    <div class="map-msg">{_('No interactive map exists for')} {map.name} {_('yet.')}</div>
   {:else if baseError}
-    <div class="map-msg small">Map image failed to load: {baseError}</div>
+    <div class="map-msg small">{_('Map image failed to load:')} {baseError}</div>
   {/if}
   {#if floors.length > 0 && !compact}
     <div class="floors">
@@ -462,7 +463,7 @@
   {/if}
   {#if config?.author && !compact}
     <div class="credit">
-      Map: <a href={config.authorLink} target="_blank" rel="noreferrer">{config.author}</a> via tarkov.dev
+      {_('Map:')} <a href={config.authorLink} target="_blank" rel="noreferrer">{config.author}</a> {_('via tarkov.dev')}
     </div>
   {/if}
 </div>

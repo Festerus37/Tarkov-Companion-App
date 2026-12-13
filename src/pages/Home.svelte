@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   import { app, type Faction } from '../lib/stores/app.svelte';
   import { href } from '../lib/stores/router.svelte';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
@@ -97,31 +98,31 @@
 <div class="scroll-page home">
   <div class="wrap">
     <section class="hero">
-      <div class="kicker">Escape from Tarkov</div>
-      <h1>Tarkov <span>Companion</span></h1>
+      <div class="kicker">{_('Escape from Tarkov')}</div>
+      <h1>{_('Tarkov')} <span>{_('Companion')}</span></h1>
 
       <div class="profile">
         <span class="who">{app.mode === 'pve' ? 'PVE' : 'PVP'}</span>
         <label class="name">
-          Name
+          {_('Name')}
           <input
             type="text"
-            placeholder="Character name"
+            placeholder={_('Character name')}
             maxlength="32"
             value={app.progress.name ?? ''}
             onchange={(e) => app.setName(e.currentTarget.value)}
           />
         </label>
-        <label>Level <input type="number" min="1" max="79" value={app.progress.level} onchange={(e) => app.setLevel(+e.currentTarget.value)} /></label>
+        <label>{_('Level')} <input type="number" min="1" max="79" value={app.progress.level} onchange={(e) => app.setLevel(+e.currentTarget.value)} /></label>
         <label>
-          Faction
+          {_('Faction')}
           <select value={app.progress.faction} onchange={(e) => app.setFaction(e.currentTarget.value as Faction)}>
-            <option value="Any">Not set</option>
-            <option value="USEC">USEC</option>
-            <option value="BEAR">BEAR</option>
+            <option value="Any">{_('Not set')}</option>
+            <option value="USEC">{_('USEC')}</option>
+            <option value="BEAR">{_('BEAR')}</option>
           </select>
         </label>
-        <span class="prestige">Prestige <b>{app.progress.prestige}</b></span>
+        <span class="prestige">{_('Prestige')} <b>{app.progress.prestige}</b></span>
         <span class="grow"></span>
         <ConfirmButton
           class="big wipe"
@@ -180,7 +181,7 @@
           {/if}
           <div class="shade"></div>
           <div class="text">
-            <h2>{t.label}{#if t.soon}<span class="badge">Planned</span>{/if}</h2>
+            <h2>{_(t.label)}{#if t.soon}<span class="badge">{_('Planned')}</span>{/if}</h2>
           </div>
         </a>
       {/each}
@@ -189,8 +190,8 @@
     <a class="story" href={href('story')}>
       {#if storyBg}<img src={storyBg} alt="" referrerpolicy="no-referrer" onerror={() => (storyBg = undefined)} />{/if}
       <div class="story-shade"></div>
-      <h2>Story</h2>
-      <div class="pips" title="Story chapters">
+      <h2>{_('Story')}</h2>
+      <div class="pips" title={_('Story chapters')}>
         {#each CHAPTERS as c (c.id)}<i class={pip(c.id)} title={c.title}></i>{/each}
       </div>
       <div class="ends">
@@ -201,9 +202,9 @@
     </a>
 
     <p class="muted small foot">
-      Data from tarkov.dev, updated {app.savedAt ? new Date(app.savedAt).toLocaleString() : 'never'}.
-      <button class="link" onclick={() => app.load(true)} disabled={app.loading}>{app.loading ? 'Refreshing…' : 'Refresh now'}</button>
-      · Quest guides and tile pictures from the Escape from Tarkov Wiki (CC BY-SA), enemy photos from tarkov.dev.
+      {_('Data from tarkov.dev, updated')} {app.savedAt ? new Date(app.savedAt).toLocaleString() : 'never'}.
+      <button class="link" onclick={() => app.load(true)} disabled={app.loading}>{app.loading ? _('Refreshing…') : _('Refresh now')}</button>
+      {_('· Quest guides and tile pictures from the Escape from Tarkov Wiki (CC BY-SA), enemy photos from tarkov.dev.')}
     </p>
   </div>
 </div>

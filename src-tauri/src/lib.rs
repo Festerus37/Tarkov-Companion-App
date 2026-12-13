@@ -111,12 +111,23 @@ fn eft_delete_shots(paths: Vec<String>) -> u32 {
     eft::delete_shots(&paths)
 }
 
+#[tauri::command]
+async fn eft_read_image(path: String, dir: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || eft::read_image(&path, &dir)).await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn eft_delete_image(path: String, dir: String) -> bool {
+    eft::delete_image(&path, &dir)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![http_request, eft_paths, eft_list_files, eft_read_log, eft_delete_shots, eft_path_exists])
+        .invoke_handler(tauri::generate_handler![http_request, eft_paths, eft_list_files, eft_read_log, eft_delete_shots, eft_path_exists, eft_read_image, eft_delete_image])
         .run(tauri::generate_context!())
         .expect("error while running Tarkov Companion");
 }

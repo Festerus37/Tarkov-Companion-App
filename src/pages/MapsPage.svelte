@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   import { findMapConfig, loadLooseLoot, type LooseLoot } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
@@ -156,7 +157,7 @@
 
 {#if !gameMap}
   <div class="scroll-page">
-    <h1>Maps</h1>
+    <h1>{_('Maps')}</h1>
     <MapPicker maps={pickable} href={(m) => href('maps', m.normalizedName)} />
   </div>
 {:else}
@@ -182,7 +183,7 @@
         <select value={gameMap.normalizedName} onchange={(e) => router.go(href('maps', e.currentTarget.value))}>
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
-        <button title={existing ? 'Remove bookmark' : 'Bookmark this map with current filters'} onclick={bookmark}>{existing ? '★' : '☆'}</button>
+        <button title={existing ? _('Remove bookmark') : _('Bookmark this map with current filters')} onclick={bookmark}>{existing ? '★' : '☆'}</button>
       </div>
 
       {#if selected && !isExtract(selected)}
@@ -195,9 +196,9 @@
           {#if selectedTask}
             <p class="muted">{selectedTask.trader.name}</p>
             <div class="row">
-              <a href={href('quests', selectedTask.id)}>Open quest</a>
+              <a href={href('quests', selectedTask.id)}>{_('Open quest')}</a>
               {#if selected.objectiveId}
-                <label><input type="checkbox" checked={app.objectiveSet.has(selected.objectiveId)} onchange={() => app.toggleObjective(selected!.objectiveId!)} /> Objective done</label>
+                <label><input type="checkbox" checked={app.objectiveSet.has(selected.objectiveId)} onchange={() => app.toggleObjective(selected!.objectiveId!)} /> {_('Objective done')}</label>
               {/if}
             </div>
           {/if}
@@ -205,31 +206,31 @@
       {/if}
 
       <div class="row">
-        <button onclick={() => setQuery({ show: LAYERS.map((l) => l.id).join(',') })}>Show all</button>
-        <button onclick={() => setQuery({ show: '' })}>Hide all</button>
+        <button onclick={() => setQuery({ show: LAYERS.map((l) => l.id).join(',') })}>{_('Show all')}</button>
+        <button onclick={() => setQuery({ show: '' })}>{_('Hide all')}</button>
       </div>
 
       {#each groups as g (g)}
         {@const shownLayers = LAYERS.filter((l) => l.group === g && ((counts[l.id] ?? 0) > 0 || !OPTIONAL.has(l.id)))}
-        {#if shownLayers.length}<h4>{g}</h4>{/if}
+        {#if shownLayers.length}<h4>{_(g)}</h4>{/if}
         {#each shownLayers as l (l.id)}
           <button class="layer" class:off={!visible.has(l.id)} onclick={() => toggleLayer(l.id)}>
             <span class="dot" style:background={l.color}></span>
-            <span class="name">{l.label}</span>
+            <span class="name">{_(l.label)}</span>
             <span class="muted">{counts[l.id] ?? 0}</span>
           </button>
         {/each}
       {/each}
 
-      <h4>Quests on this map</h4>
+      <h4>{_('Quests on this map')}</h4>
       <div class="row seg">
         {#each ['tracked', 'started', 'available', 'all'] as const as s (s)}
-          <button class:on={scope === s} onclick={() => setQuery({ quests: s })}>{s}</button>
+          <button class:on={scope === s} onclick={() => setQuery({ quests: s })}>{_(s)}</button>
         {/each}
       </div>
       {#if mapQuests.length === 0}
         <p class="muted small">
-          {scope === 'tracked' ? 'No tracked quests here. Track quests from the Quests page.' : 'No quests with known locations here.'}
+          {scope === 'tracked' ? _('No tracked quests here. Track quests from the Quests page.') : _('No quests with known locations here.')}
         </p>
       {/if}
       <ul class="quests">
@@ -237,13 +238,13 @@
           <li>
             <button class="link" onclick={() => focusQuest(t)}>{t.name}</button>
             <span class="muted small">{t.trader.name}</span>
-            {#if app.trackedSet.has(t.id)}<span class="tag good">tracked</span>{/if}
+            {#if app.trackedSet.has(t.id)}<span class="tag good">{_('tracked')}</span>{/if}
           </li>
         {/each}
       </ul>
 
       {#if gameMap.bosses?.length}
-        <h4>Bosses</h4>
+        <h4>{_('Bosses')}</h4>
         <ul class="bosses">
           {#each bosses as b (b.name)}
             <li>{b.name}{b.count > 1 ? ` ×${b.count}` : ''} <span class="muted">{Math.round(b.chance * 100)}%</span></li>

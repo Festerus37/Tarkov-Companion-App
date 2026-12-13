@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Big picture cards for choosing a location, 4 per row, styled after the
   // in-game raid screen: location shot, name, then raid time and players.
   import type { GameMap } from '../api/types';
@@ -31,9 +32,9 @@
         <h3>{m.name}</h3>
       </div>
       <div class="stats">
-        {#if minutes}<span title="Raid time">⏱ {minutes} min</span>{/if}
-        {#if card.difficulty}<span title="Difficulty" class="diff {card.difficulty.toLowerCase()}">{card.difficulty}</span>{/if}
-        {#if players}<span title="Players">👥 {players}</span>{/if}
+        {#if minutes}<span title={_('Raid time')}>⏱ {minutes} {_('min')}</span>{/if}
+        {#if card.difficulty}<span title={_('Difficulty')} class="diff {card.difficulty.toLowerCase()}">{card.difficulty}</span>{/if}
+        {#if players}<span title={_('Players')}>👥 {players}</span>{/if}
       </div>
       {#if note}<div class="note">{note(m)}</div>{/if}
     </a>

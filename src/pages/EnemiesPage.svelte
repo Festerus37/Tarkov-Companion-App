@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   // Enemies: an intel board in a hideout ops room. Every boss gets a dossier
   // pinned to the wall (photo, threat, maps with spawn chance); clicking one
   // opens the full file with the wiki's write-up. Photos and numbers come
@@ -55,11 +56,11 @@
 <div class="room">
   <header class="head">
     <div>
-      <div class="kicker">Ops room · {app.mode === 'pve' ? 'PVE' : 'PVP'}</div>
-      <h1>High-value targets</h1>
+      <div class="kicker">{_('Ops room ·')} {app.mode === 'pve' ? 'PVE' : 'PVP'}</div>
+      <h1>{_('High-value targets')}</h1>
     </div>
     <nav class="tags">
-      <button class:on={!mapFilter} onclick={() => setFilter('')}>All maps</button>
+      <button class:on={!mapFilter} onclick={() => setFilter('')}>{_('All maps')}</button>
       {#each mapsWithBosses as [id, name] (id)}
         <button class:on={mapFilter === id} onclick={() => setFilter(id)}>{name}</button>
       {/each}
@@ -76,10 +77,10 @@
         </div>
         <div class="file">
           <div class="fname">{e.name}</div>
-          <div class="role">{e.role}</div>
+          <div class="role">{_(e.role)}</div>
           <div class="row">
-            <span class="threat" title="Threat (our rating)">{#each Array(5) as _, k}<i class:on={k < e.threat}></i>{/each}</span>
-            {#if e.health}<span class="hp">{e.health} HP</span>{/if}
+            <span class="threat" title={_('Threat (our rating)')}>{#each Array(5) as _, k}<i class:on={k < e.threat}></i>{/each}</span>
+            {#if e.health}<span class="hp">{e.health} {_('HP')}</span>{/if}
           </div>
           <div class="maps">
             {#each e.maps.slice(0, 4) as m (m.map)}<span class:hit={m.map === mapFilter}>{m.mapName} <b>{pct(m.chance)}</b></span>{/each}
@@ -91,40 +92,40 @@
   </div>
 
   <p class="credit">
-    Photos and numbers: tarkov.dev ({app.mode === 'pve' ? 'PVE' : 'PVP'} spawn chances). Write-ups: Escape from Tarkov Wiki (CC BY-SA). Threat rating is ours.
+    {_('Photos and numbers: tarkov.dev (')}{app.mode === 'pve' ? 'PVE' : 'PVP'} {_('spawn chances). Write-ups: Escape from Tarkov Wiki (CC BY-SA). Threat rating is ours.')}
   </p>
 </div>
 
 {#if open}
-  <button class="scrim" aria-label="Close dossier" onclick={() => router.go(closeHref)}></button>
+  <button class="scrim" aria-label={_('Close dossier')} onclick={() => router.go(closeHref)}></button>
   {#key open.name}
-    <aside class="panel" transition:fly={{ x: 600, duration: 220 }} aria-label="Dossier">
+    <aside class="panel" transition:fly={{ x: 600, duration: 220 }} aria-label={_('Dossier')}>
       <header>
         <div>
-          <div class="kicker">Dossier</div>
+          <div class="kicker">{_('Dossier')}</div>
           <h2>{open.name}</h2>
         </div>
-        <a class="x" href={closeHref} title="Close (Esc)">✕</a>
+        <a class="x" href={closeHref} title={_('Close (Esc)')}>✕</a>
       </header>
       {#if open.poster || open.portrait}
         <img class="poster" src={open.poster ?? open.portrait} alt="" referrerpolicy="no-referrer" />
       {/if}
       <div class="top">
       {#if wiki?.photo}
-        <figure class="raidshot"><img src={wiki.photo} alt="{open.name} in raid" referrerpolicy="no-referrer" /><figcaption>In raid · wiki</figcaption></figure>
+        <figure class="raidshot"><img src={wiki.photo} alt="{open.name} in raid" referrerpolicy="no-referrer" /><figcaption>{_('In raid · wiki')}</figcaption></figure>
       {/if}
       <div class="side">
       <div class="facts">
-        <div><span>Threat</span><b class="threat">{#each Array(5) as _, k}<i class:on={k < open.threat}></i>{/each}</b></div>
-        {#if open.health}<div><span>Health</span><b>{open.health} HP</b></div>{/if}
-        {#if open.guards.length}<div><span>Guards</span><b>{open.guards.join(', ')}</b></div>{/if}
+        <div><span>{_('Threat')}</span><b class="threat">{#each Array(5) as _, k}<i class:on={k < open.threat}></i>{/each}</b></div>
+        {#if open.health}<div><span>{_('Health')}</span><b>{open.health} {_('HP')}</b></div>{/if}
+        {#if open.guards.length}<div><span>{_('Guards')}</span><b>{open.guards.join(', ')}</b></div>{/if}
       </div>
-      <h4>Where</h4>
+      <h4>{_('Where')}</h4>
       <ul class="where">
         {#each open.maps as m (m.map)}
           <li><a href={href('maps', m.map) + '?show=spawn-boss'}>{m.mapName}</a><span class="bar"><i style="width:{pct(m.chance)}"></i></span><b>{pct(m.chance)}</b></li>
         {/each}
-        {#if open.maps.length === 0}<li class="muted">No spawn data for this mode.</li>{/if}
+        {#if open.maps.length === 0}<li class="muted">{_('No spawn data for this mode.')}</li>{/if}
       </ul>
       </div>
       </div>
@@ -134,11 +135,11 @@
           <h4>{s.title}</h4>
           {#each s.lines as l, i (i)}<p class:li={l.startsWith('•') || l.startsWith('▸')}>{l}</p>{/each}
         {/each}
-        <p class="src"><a href={wiki.url} target="_blank" rel="noreferrer">Escape from Tarkov Wiki</a> (CC BY-SA)</p>
+        <p class="src"><a href={wiki.url} target="_blank" rel="noreferrer">{_('Escape from Tarkov Wiki')}</a> {_('(CC BY-SA)')}</p>
       {:else if wikiErr}
-        <p class="muted">Couldn't load the wiki: {wikiErr}</p>
+        <p class="muted">{_('Couldn\'t load the wiki:')} {wikiErr}</p>
       {:else}
-        <p class="muted">Loading the file…</p>
+        <p class="muted">{_('Loading the file…')}</p>
       {/if}
     </aside>
   {/key}

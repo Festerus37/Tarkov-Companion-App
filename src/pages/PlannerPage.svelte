@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../lib/i18n/index.svelte';
   // Raid Planner: tracked quests on one map -> rough route spawn -> objectives -> exfil.
   // Everything lives in the side panel; the route redraws as soon as anything changes.
   // State is in the URL query so a bookmark restores the whole plan.
@@ -422,14 +423,14 @@
       {#key infoMarker.id}<ExtractPanel map={gameMap} marker={infoMarker} onClose={() => (infoMarker = null)} />{/key}
     {/if}
 
-    <aside class="side">
+    <aside class="side" data-tour="planner-side">
       <div class="top">
-        <a class="back" href={href('planner')} title="Back to Select location">←</a>
+        <a class="back" href={href('planner')} title={_('Back to Select location')}>←</a>
         <select value={gameMap.normalizedName} onchange={(e) => router.go(href('planner', e.currentTarget.value))}>
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
-        <button title={existing ? 'Remove bookmark' : 'Bookmark this plan'} onclick={bookmark}>{existing ? '★' : '☆'}</button>
-        <button title="Mini window (always on top)" onclick={() => void openMiniWindow()}>⧉</button>
+        <button title={existing ? _('Remove bookmark') : _('Bookmark this plan')} onclick={bookmark}>{existing ? '★' : '☆'}</button>
+        <button title={_('Mini window (always on top)')} onclick={() => void openMiniWindow()}>⧉</button>
       </div>
 
       <div class="chainbox">
@@ -437,7 +438,7 @@
           <div class="chain">
             {#each chain as m, i (m.id)}
               {#if i}<span class="arr">→</span>{/if}
-              <a class="leg" class:cur={i === legIndex} href={legHref(m, i)} title="{legStops(m)} objectives on {m.name}">
+              <a class="leg" class:cur={i === legIndex} href={legHref(m, i)} title="{legStops(m)} {_('objectives on')} {m.name}">
                 <b>{i + 1}</b> {m.name} <small>{legStops(m) ? `${legStops(m)} obj` : 'pass'}</small>
               </a>
             {/each}
@@ -445,21 +446,21 @@
           <div class="chainrow">
             {#if onward.length}
               <select value="" onchange={(e) => { addNext(e.currentTarget.value); e.currentTarget.value = ''; }}>
-                <option value="">+ Add a map after {lastMap?.name}</option>
+                <option value="">{_('+ Add a map after')} {lastMap?.name}</option>
                 {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}{l.storyOnly ? ' (story only)' : ''}</option>{/each}
               </select>
             {/if}
-            <button class="mini" onclick={() => setChain([])}>Single map</button>
+            <button class="mini" onclick={() => setChain([])}>{_('Single map')}</button>
           </div>
           {#if leftOut.length}
-            <p class="muted small">Not reachable in this chain: {leftOut.map((m) => m.name).join(', ')}. Plan {leftOut.length === 1 ? 'it' : 'them'} as a separate raid.</p>
+            <p class="muted small">{_('Not reachable in this chain:')} {leftOut.map((m) => m.name).join(', ')}{_('. Plan')} {leftOut.length === 1 ? 'it' : 'them'} {_('as a separate raid.')}</p>
           {/if}
         {:else}
           <div class="chainrow">
-            <button class="mini" onclick={suggest} title="Chain the maps of your tracked quests through transits, starting here">Plan across maps</button>
+            <button class="mini" onclick={suggest} title={_('Chain the maps of your tracked quests through transits, starting here')}>{_('Plan across maps')}</button>
             {#if onward.length}
               <select value="" onchange={(e) => { addNext(e.currentTarget.value); e.currentTarget.value = ''; }}>
-                <option value="">Continue through a transit…</option>
+                <option value="">{_('Continue through a transit…')}</option>
                 {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}{l.storyOnly ? ' (story only)' : ''}</option>{/each}
               </select>
             {/if}
@@ -468,17 +469,17 @@
       </div>
 
       {#if squad.session}
-        <div class="sqmode" role="group" aria-label="Squad mode">
+        <div class="sqmode" role="group" aria-label={_('Squad mode')}>
           {#each [['solo', 'Solo'], ['info', 'Info'], ['squad', 'Squad']] as [id, label] (id)}
-            <button class:on={sqMode === id} onclick={() => setQuery({ sq: id === 'solo' ? null : id })}>{label}</button>
+            <button class:on={sqMode === id} onclick={() => setQuery({ sq: id === 'solo' ? null : id })}>{_(label)}</button>
           {/each}
         </div>
         <SquadLegend dim={sqMode === 'info' ? squad.others.filter((m) => m.data?.route?.map !== gameMap.normalizedName).map((m) => m.id) : []} />
       {/if}
 
-      <h4>1. Quests this raid</h4>
+      <h4>{_('1. Quests this raid')}</h4>
       {#if trackedHere.length === 0}
-        <p class="muted small">No tracked quests on {gameMap.name}. <a href={href('quests')}>Track quests</a> to plan a route.</p>
+        <p class="muted small">{_('No tracked quests on')} {gameMap.name}. <a href={href('quests')}>{_('Track quests')}</a> {_('to plan a route.')}</p>
       {/if}
       {#each trackedHere as t (t.id)}
         <label class="check">
@@ -490,66 +491,66 @@
       {/each}
 
       {#if prevMap}
-        <h4>2. Arrive</h4>
-        <p class="small">Through the transit from <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a>{#if !arrival} <span class="muted">(its position isn't known, so the route starts at the first objective)</span>{/if}</p>
+        <h4>{_('2. Arrive')}</h4>
+        <p class="small">{_('Through the transit from')} <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a>{#if !arrival} <span class="muted">{_('(its position isn\'t known, so the route starts at the first objective)')}</span>{/if}</p>
       {:else}
-      <h4>2. Spawn</h4>
+      <h4>{_('2. Spawn')}</h4>
       <select value={spawnId ?? ''} onchange={(e) => setQuery({ spawn: e.currentTarget.value || null })}>
-        <option value="">Not picked yet (route starts at first objective)</option>
+        <option value="">{_('Not picked yet (route starts at first objective)')}</option>
         {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
       </select>
       {/if}
 
       {#if nextMap}
-        <h4>3. Leave</h4>
+        <h4>{_('3. Leave')}</h4>
         {#if departure}
-          <p class="small">{departure.name}, then continue on <a href={legHref(nextMap, legIndex + 1)}>{nextMap.name} →</a></p>
+          <p class="small">{departure.name}{_(', then continue on')} <a href={legHref(nextMap, legIndex + 1)}>{nextMap.name} →</a></p>
           {#if departure.conditions}<p class="muted small">{departure.conditions}</p>{/if}
         {:else}
-          <p class="bad small">No transit from {gameMap.name} to {nextMap.name}.</p>
+          <p class="bad small">{_('No transit from')} {gameMap.name} {_('to')} {nextMap.name}.</p>
         {/if}
       {:else}
-      <h4>3. Exfil</h4>
+      <h4>{_('3. Exfil')}</h4>
       <div class="exrow">
         <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
-          <option value="auto">Auto ({requiredExit ? 'quest needs ' + requiredExit.exit.name : 'shortest route'})</option>
+          <option value="auto">{_('Auto (')}{requiredExit ? 'quest needs ' + requiredExit.exit.name : 'shortest route'})</option>
           {#each exits as e, i (e.id + i)}<option value={e.id}>{e.name}</option>{/each}
         </select>
-        <button title="Requirements and pictures of this exfil" disabled={exitChoice === 'auto' && !plan?.exit} onclick={() => openExtract(exitChoice !== 'auto' ? exitChoice : plan?.exit?.id)}>Info</button>
+        <button title={_('Requirements and pictures of this exfil')} disabled={exitChoice === 'auto' && !plan?.exit} onclick={() => openExtract(exitChoice !== 'auto' ? exitChoice : plan?.exit?.id)}>{_('Info')}</button>
       </div>
       {/if}
 
       <div class="opts">
-        <label class="check"><input type="checkbox" checked={showAlts} onchange={() => setQuery({ alts: showAlts ? '0' : null })} /> Show other possible spots</label>
+        <label class="check"><input type="checkbox" checked={showAlts} onchange={() => setQuery({ alts: showAlts ? '0' : null })} /> {_('Show other possible spots')}</label>
         <label class="check">
           <input type="checkbox" checked={showCart} onchange={() => setQuery({ cart: showCart ? null : '1' })} />
-          Show Cart item spawns{cart.items.length ? ` (${cart.items.length} items)` : ' (cart is empty)'}
+          {_('Show Cart item spawns')}{cart.items.length ? ` (${cart.items.length} items)` : ' (cart is empty)'}
         </label>
         {#if gameMap?.btrStops?.length}
           <label class="check">
             <input type="checkbox" checked={showBtr} onchange={() => setQuery({ btr: showBtr ? '0' : '1' })} />
-            Show BTR stops{btrQuest ? ' (a tracked quest needs the BTR)' : ''}
+            {_('Show BTR stops')}{btrQuest ? ' (a tracked quest needs the BTR)' : ''}
           </label>
         {/if}
-        <button class="mini layers-btn" onclick={() => (layersOpen = !layersOpen)}>{layersOpen ? '▾' : '▸'} More map layers{extra.size ? ` (${extra.size})` : ''}</button>
+        <button class="mini layers-btn" onclick={() => (layersOpen = !layersOpen)}>{layersOpen ? '▾' : '▸'} {_('More map layers')}{extra.size ? ` (${extra.size})` : ''}</button>
         {#if layersOpen}
           <div class="layers">
             {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
-              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><i style="background:{l.color}"></i>{l.label}</label>
+              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><i style="background:{l.color}"></i>{_(l.label)}</label>
             {/each}
           </div>
         {/if}
-        {#if showCart && looseState === 'loading'}<p class="muted small">Loading loose loot spawns from tarkov.dev…</p>{/if}
-        {#if showCart && looseState === 'error'}<p class="bad small">Couldn't load item spawns: {looseError}</p>{/if}
+        {#if showCart && looseState === 'loading'}<p class="muted small">{_('Loading loose loot spawns from tarkov.dev…')}</p>{/if}
+        {#if showCart && looseState === 'error'}<p class="bad small">{_('Couldn\'t load item spawns:')} {looseError}</p>{/if}
         {#if showCart && looseLoot && cart.items.length > 0 && cartMarkers.length === 0}
-          <p class="muted small">No known loose spawns on this map for your Cart items.</p>
+          <p class="muted small">{_('No known loose spawns on this map for your Cart items.')}</p>
         {/if}
       </div>
 
       <div class="route-head">
-        <h4>Route</h4>
+        <h4>{_('Route')}</h4>
         <div class="row">
-          <button class="mini" disabled={history.length === 0} onclick={undo} title="Bring back the last objective you ticked">↶ Undo</button>
+          <button class="mini" disabled={history.length === 0} onclick={undo} title={_('Bring back the last objective you ticked')}>{_('↶ Undo')}</button>
           {#if doneHere.length > 0}
             <ConfirmButton label="Reset route" confirmLabel="Untick {doneHere.length}?" onconfirm={resetAll} />
           {/if}
@@ -557,48 +558,48 @@
       </div>
       {#if plan}
         <p class="summary">
-          {clusters.length} stop{clusters.length === 1 ? '' : 's'}{plan.total ? ` · ~${fmt(plan.total)} straight-line` : ''}
+          {clusters.length} {_('stop')}{clusters.length === 1 ? '' : 's'}{plan.total ? ` · ~${fmt(plan.total)} straight-line` : ''}
         </p>
         <ol class="route">
           {#if prevMap}
-            <li class="ends"><span class="num spawn">S</span> Arrive from {prevMap.name}</li>
+            <li class="ends"><span class="num spawn">S</span> {_('Arrive from')} {prevMap.name}</li>
           {:else if spawn}
-            <li class="ends"><span class="num spawn">S</span> Spawn: {spawn.name}</li>
+            <li class="ends"><span class="num spawn">S</span> {_('Spawn:')} {spawn.name}</li>
           {/if}
           {#each clusters as cl, i (i)}
             <li id="stop-{i}" class:sel={selectedStop === i}>
-              <button class="num" onclick={() => focusStop(i)} title="Show on map">{i + 1}</button>
+              <button class="num" onclick={() => focusStop(i)} title={_('Show on map')}>{i + 1}</button>
               <div class="stop">
                 {#each cl as s, j (s.group.id + j)}
                   <div class="obj">
-                    <label class="check" title="Mark objective done (removes it from the route)">
+                    <label class="check" title={_('Mark objective done (removes it from the route)')}>
                       <input type="checkbox" checked={false} onchange={() => tick(s.group.objectiveId)} />
                       <span>
                         <a href={href('quests', s.group.taskId)}>{s.group.title}</a>
-                        {#if s.group.optional}<span class="tag">optional</span>{/if}
-                        {#if s.group.candidates.length > 1}<span class="tag" title="This objective has several possible spots; the nearest one on the route is used">1 of {s.group.candidates.length} spots</span>{/if}
+                        {#if s.group.optional}<span class="tag">{_('optional')}</span>{/if}
+                        {#if s.group.candidates.length > 1}<span class="tag" title={_('This objective has several possible spots; the nearest one on the route is used')}>{_('1 of')} {s.group.candidates.length} {_('spots')}</span>{/if}
                         <br /><span class="muted small">{s.group.description}</span>
                       </span>
                     </label>
                   </div>
                 {/each}
                 {#if i > 0}
-                  <span class="muted small leg">~{fmt(dist(clusters[i - 1][clusters[i - 1].length - 1].pos, cl[0].pos))} from previous</span>
+                  <span class="muted small leg">~{fmt(dist(clusters[i - 1][clusters[i - 1].length - 1].pos, cl[0].pos))} {_('from previous')}</span>
                 {/if}
               </div>
             </li>
           {/each}
           {#if departure && nextMap}
-            <li class="ends"><span class="num transit">T</span> <a href={legHref(nextMap, legIndex + 1)}>{departure.name} → leg {legIndex + 2}</a></li>
+            <li class="ends"><span class="num transit">T</span> <a href={legHref(nextMap, legIndex + 1)}>{departure.name} {_('→ leg')} {legIndex + 2}</a></li>
           {:else if plan.exit}
-            <li class="ends"><span class="num exit">E</span> Exfil: <button class="link" onclick={() => openExtract(plan?.exit?.id)}>{plan.exit.name}</button></li>
+            <li class="ends"><span class="num exit">E</span> {_('Exfil:')} <button class="link" onclick={() => openExtract(plan?.exit?.id)}>{plan.exit.name}</button></li>
           {/if}
         </ol>
       {/if}
 
       {#if input && input.anywhere.length > 0}
-        <h4>Anywhere on {gameMap.name}</h4>
-        <p class="muted small">No fixed spot, do these along the way.</p>
+        <h4>{_('Anywhere on')} {gameMap.name}</h4>
+        <p class="muted small">{_('No fixed spot, do these along the way.')}</p>
         <ul class="plain">
           {#each input.anywhere as a, i (a.objective.id + i)}
             <li>
@@ -613,11 +614,11 @@
 
       {#if doneHere.length > 0}
         <details class="done">
-          <summary>Done on this map ({doneHere.length})</summary>
+          <summary>{_('Done on this map (')}{doneHere.length})</summary>
           <ul class="plain">
             {#each doneHere as o, i (o.objectiveId + i)}
               <li>
-                <label class="check" title="Untick to put it back on the route">
+                <label class="check" title={_('Untick to put it back on the route')}>
                   <input type="checkbox" checked={true} onchange={() => untick(o.objectiveId)} />
                   <span><span class="struck">{o.title}</span><br /><span class="muted small">{o.description}</span></span>
                 </label>

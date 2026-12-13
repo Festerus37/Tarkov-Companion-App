@@ -13,6 +13,8 @@ import { slotColor } from '../squad/colors';
 import type { Pos } from '../api/types';
 import { eft, type Pin } from './eft.svelte';
 import { hideout } from './hideout.svelte';
+import { stats } from '../stats/stats.svelte';
+import type { PlayerStats } from '../stats/parse';
 
 export interface SquadSession {
   squadId: string;
@@ -48,6 +50,8 @@ export interface MemberData {
   pin?: Pin | null;
   /** Built level per hideout station. */
   hideout?: Record<string, number>;
+  /** From the weekly stats screenshot. */
+  stats?: PlayerStats | null;
 }
 
 export interface Member {
@@ -233,6 +237,7 @@ class SquadStore {
       route: this.myRoute,
       pin: eft.myPin,
       hideout: hideout.built,
+      stats: stats.mine,
     };
   }
 
@@ -322,7 +327,7 @@ class SquadStore {
     $effect.root(() => {
       $effect(() => {
         // Touch everything that goes into the payload.
-        void JSON.stringify([app.progress, story.p, cart.items, this.myRoute, this.shareCart, eft.myPin, hideout.built]);
+        void JSON.stringify([app.progress, story.p, cart.items, this.myRoute, this.shareCart, eft.myPin, hideout.built, stats.mine]);
         void app.mode;
         this.schedulePush();
       });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { bookmarks, cart } from '../stores/bookmarks.svelte';
   import { router, href } from '../stores/router.svelte';
@@ -50,7 +51,7 @@
 
   <nav>
     {#each NAV as n (n.id)}
-      <a href={href(n.id)} class:active={section === n.id}>{n.label}</a>
+      <a href={href(n.id)} class:active={section === n.id} data-tour="tab-{n.id}">{_(n.label)}</a>
     {/each}
   </nav>
 
@@ -58,30 +59,30 @@
 
   <SearchBox />
 
-  <div class="mode" role="group" aria-label="Game mode">
-    <button class:on={app.mode === 'pve'} onclick={() => app.setMode('pve')}>PVE</button>
-    <button class:on={app.mode === 'regular'} onclick={() => app.setMode('regular')}>PVP</button>
+  <div class="mode" role="group" aria-label={_('Game mode')}>
+    <button class:on={app.mode === 'pve'} onclick={() => app.setMode('pve')}>{_('PVE')}</button>
+    <button class:on={app.mode === 'regular'} onclick={() => app.setMode('regular')}>{_('PVP')}</button>
   </div>
 
   <div class="menu-anchor">
     <button onclick={() => (menu = menu === 'bookmarks' ? null : 'bookmarks')} class:open={menu === 'bookmarks'}>
-      ★<span class="lbl">Bookmarks</span>{bookmarks.list.length ? ` (${bookmarks.list.length})` : ''}
+      ★<span class="lbl">{_('Bookmarks')}</span>{bookmarks.list.length ? ` (${bookmarks.list.length})` : ''}
     </button>
     {#if menu === 'bookmarks'}
       <BookmarksMenu onclose={() => (menu = null)} />
     {/if}
   </div>
 
-  <a class="squadbtn" class:active={section === 'squad'} href={href('squad')} title="Squad">
+  <a class="squadbtn" data-tour="squad" class:active={section === 'squad'} href={href('squad')} title={_('Squad')}>
     {#if squad.session}
       {#each squad.members as m (m.id)}<i style="background:{m.color}" class:me={m.id === squad.session.memberId}></i>{/each}
       {#if !squad.members.length}<i style="background:{squad.color}" class="me"></i>{/if}
-    {:else}Squad{/if}
+    {:else}{_('Squad')}{/if}
   </a>
 
   {#if squad.session}
     <div class="menu-anchor">
-      <button class="bell" class:open={menu === 'bell'} onclick={openBell} title="Squad cart alerts" aria-label="Squad cart alerts">
+      <button class="bell" class:open={menu === 'bell'} onclick={openBell} title={_('Squad cart alerts')} aria-label={_('Squad cart alerts')}>
         <svg viewBox="0 0 16 16"><path d="M8 1.5a4 4 0 0 0-4 4v3L2.5 11h11L12 8.5v-3a4 4 0 0 0-4-4ZM6.5 13a1.5 1.5 0 0 0 3 0" /></svg>
         {#if squad.unread}<b>{squad.unread}</b>{/if}
       </button>
@@ -91,37 +92,37 @@
             {@const m = squad.memberById(e.memberId)}
             <div class="ev">
               <i style="background:{m?.color ?? '#666'}"></i>
-              <div><strong>{m?.name ?? 'Someone'}</strong> added {e.body}<small>{when(e.at)}</small></div>
+              <div><strong>{m?.name ?? _('Someone')}</strong> {_('added')} {e.body}<small>{when(e.at)}</small></div>
             </div>
           {:else}
-            <p class="muted">Nothing yet.</p>
+            <p class="muted">{_('Nothing yet.')}</p>
           {/each}
         </div>
       {/if}
     </div>
   {/if}
 
-  <button onclick={() => (menu = menu === 'cart' ? null : 'cart')} class:open={menu === 'cart'}>
-    Cart{cart.totalCount ? ` (${cart.totalCount})` : ''}
+  <button data-tour="cart" onclick={() => (menu = menu === 'cart' ? null : 'cart')} class:open={menu === 'cart'}>
+    {_('Cart')}{cart.totalCount ? ` (${cart.totalCount})` : ''}
   </button>
 
-  <a class="gear" class:active={section === 'settings'} href={href('settings')} title="Settings" aria-label="Settings">
+  <a class="gear" data-tour="settings" class:active={section === 'settings'} href={href('settings')} title={_('Settings')} aria-label={_('Settings')}>
     <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" /><path d="M8 1.2v2M8 12.8v2M1.2 8h2M12.8 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4" /></svg>
   </a>
 
   {#if inTauri}
     <div class="winctl">
-      <button title="Minimize" aria-label="Minimize" onclick={minimize}>
+      <button title={_('Minimize')} aria-label={_('Minimize')} onclick={minimize}>
         <svg viewBox="0 0 10 10"><path d="M1 5.5h8" /></svg>
       </button>
-      <button title={maximized ? 'Restore' : 'Maximize'} aria-label="Maximize" onclick={toggleMax}>
+      <button title={maximized ? _('Restore') : _('Maximize')} aria-label={_('Maximize')} onclick={toggleMax}>
         {#if maximized}
           <svg viewBox="0 0 10 10"><path d="M2.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-1" /></svg>
         {:else}
           <svg viewBox="0 0 10 10"><path d="M1.5 1.5h7v7h-7z" /></svg>
         {/if}
       </button>
-      <button class="close" title="Close" aria-label="Close" onclick={close}>
+      <button class="close" title={_('Close')} aria-label={_('Close')} onclick={close}>
         <svg viewBox="0 0 10 10"><path d="m1.5 1.5 7 7m0-7-7 7" /></svg>
       </button>
     </div>

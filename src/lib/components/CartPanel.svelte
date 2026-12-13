@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Cart: items collected from quests (and later hideout) to bring or find.
   import { cart } from '../stores/bookmarks.svelte';
   import { squad } from '../stores/squad.svelte';
@@ -10,29 +11,29 @@
 
 <aside>
   <div class="head">
-    <h3>Cart</h3>
+    <h3>{_('Cart')}</h3>
     {#if withItems.length}
-      <label class="share"><input type="checkbox" checked={squad.shareCart} onchange={(e) => squad.setShareCart(e.currentTarget.checked)} /> Shared cart</label>
+      <label class="share"><input type="checkbox" checked={squad.shareCart} onchange={(e) => squad.setShareCart(e.currentTarget.checked)} /> {_('Shared cart')}</label>
     {/if}
-    <button onclick={onclose}>Close</button>
+    <button onclick={onclose}>{_('Close')}</button>
   </div>
-  {#if mates.length && cart.items.length}<h4 style="--c:{squad.color}"><i></i>You</h4>{/if}
+  {#if mates.length && cart.items.length}<h4 style="--c:{squad.color}"><i></i>{_('You')}</h4>{/if}
   {#if cart.items.length === 0}
-    {#if !mates.length}<p class="muted">Empty.</p>{/if}
+    {#if !mates.length}<p class="muted">{_('Empty.')}</p>{/if}
   {:else}
     <ul>
       {#each cart.items as c, i (c.item.id + c.foundInRaid)}
         <li>
           {#if c.item.iconLink}<img src={c.item.iconLink} alt="" width="32" height="32" loading="lazy" />{/if}
           <div class="txt">
-            <div>{c.count}× {c.item.name} {#if c.foundInRaid}<span class="tag warn">FIR</span>{/if}</div>
+            <div>{c.count}× {c.item.name} {#if c.foundInRaid}<span class="tag warn">{_('FIR')}</span>{/if}</div>
             <div class="muted small">{c.sources.join(', ')}</div>
           </div>
-          <button class="x" title="Remove" onclick={() => cart.remove(i)}>✕</button>
+          <button class="x" title={_('Remove')} onclick={() => cart.remove(i)}>✕</button>
         </li>
       {/each}
     </ul>
-    <button onclick={() => cart.clear()}>Clear cart</button>
+    <button onclick={() => cart.clear()}>{_('Clear cart')}</button>
   {/if}
   {#each mates as m (m.id)}
     <h4 style="--c:{m.color}"><i></i>{m.name}</h4>
@@ -41,7 +42,7 @@
         <li>
           {#if c.item.iconLink}<img src={c.item.iconLink} alt="" width="32" height="32" loading="lazy" />{/if}
           <div class="txt">
-            <div>{c.count}× {c.item.name} {#if c.foundInRaid}<span class="tag warn">FIR</span>{/if}</div>
+            <div>{c.count}× {c.item.name} {#if c.foundInRaid}<span class="tag warn">{_('FIR')}</span>{/if}</div>
             <div class="muted small">{c.sources.join(', ')}</div>
           </div>
         </li>

@@ -139,3 +139,111 @@ export function reachable(choices: Record<string, string>): Set<EndingId> {
   }
   return set;
 }
+
+// ---- Flowchart: every route from Tour to each ending ----------------------
+
+/** One box in the flowchart. `when` limits it to an armored-case choice. */
+export interface FlowStep {
+  text: string;
+  /** Chapter to open when clicked. */
+  chapter?: string;
+  when?: 'case-kept' | 'case-handed';
+  /** Small print under the step. */
+  sub?: string;
+}
+
+/** Shared trunk, top to bottom, before the endings split. */
+export const TRUNK: { title: string; chapter?: string; steps: FlowStep[]; decision?: string }[] = [
+  {
+    title: 'Tour',
+    chapter: 'tour',
+    steps: [
+      { text: 'Escape Ground Zero, then visit Interchange, Customs, Factory, Woods, Shoreline for the traders' },
+      { text: 'Contact the Terminal garrison and learn how to leave Tarkov' },
+      { text: 'Unlock Reserve, Lighthouse and The Lab' },
+    ],
+  },
+  {
+    title: 'Falling Skies',
+    chapter: 'falling-skies',
+    steps: [
+      { text: 'Find the plane, the G-Wagon flash drive and the flight recorder for Prapor' },
+      { text: 'Retrieve the armored case' },
+    ],
+    decision: 'case',
+  },
+  {
+    title: 'The Ticket: get the case open',
+    chapter: 'the-ticket',
+    steps: [
+      { text: 'Intelligence Center 1, talk to Kerman and Prapor' },
+      { text: "Track Prapor's people on Lighthouse, then work for Lightkeeper to get the case back", when: 'case-handed', sub: '3 Blue Folders, yellow flare at ULTRA, 15 kills in one Interchange raid' },
+      { text: 'Mechanic LL2: his signal jammer unlocks the case and gives you the "Ticket" (Kruglov\'s RFID card)' },
+      { text: 'Contact Kerman' },
+    ],
+    decision: 'kerman',
+  },
+];
+
+export interface Lane {
+  ending: EndingId;
+  /** Choices that lead here, in order. */
+  via: { decision: string; option: string }[];
+  steps: FlowStep[];
+}
+
+/** Steps shared by Savior, Debtor and Fallen after accepting Kerman's offer. */
+export const ACCEPT_STEPS: FlowStep[] = [
+  { text: 'Activate the RFID card: Labs master pass + RFID encryption device', chapter: 'the-ticket' },
+  { text: 'Pay Mechanic 40 Physical Bitcoins for Elektronik', chapter: 'the-ticket' },
+];
+
+export const LANES: Lane[] = [
+  {
+    ending: 'savior',
+    via: [{ decision: 'kerman', option: 'accept' }, { decision: 'evidence', option: 'agree' }, { decision: 'handin', option: 'all' }],
+    steps: [
+      { text: 'Intelligence Center 3', chapter: 'the-ticket' },
+      { text: 'Deliver 8 major TerraGroup evidence to Kerman', chapter: 'the-ticket', sub: 'From the side chapters below (★). Missed the They Are Already Here one? Kerman gives a second chance.' },
+      { text: 'Fence: reach 4.0 and do his assignments', chapter: 'the-ticket' },
+      { text: 'Co-op extracts on Woods and Reserve', chapter: 'the-ticket', sub: 'PvE: 5 PMC kills without Scav kills on Interchange and on Shoreline' },
+      { text: 'BTR Driver 0.4, Solar Power 1', chapter: 'the-ticket' },
+    ],
+  },
+  {
+    ending: 'debtor',
+    via: [{ decision: 'kerman', option: 'accept' }, { decision: 'evidence', option: 'agree' }, { decision: 'handin', option: 'few' }],
+    steps: [
+      { text: 'Hand in 2 major evidence or fewer, ask the traders how to leave', chapter: 'the-ticket' },
+      { text: 'Military flash drive with topographic intel (Lighthouse, Woods, Customs, GZ, Factory) to Lightkeeper', chapter: 'the-ticket' },
+      { text: '30 PMC kills on Woods, 100 PMC dogtags', chapter: 'the-ticket' },
+      { text: "6 amulets from the marked rooms into Lightkeeper's stash room", chapter: 'the-ticket', sub: 'Customs, Streets ×2, Reserve ×3' },
+    ],
+  },
+  {
+    ending: 'fallen',
+    via: [{ decision: 'kerman', option: 'accept' }, { decision: 'evidence', option: 'refuse' }],
+    steps: [
+      { text: 'Refuse to dig up evidence, ask the traders how to leave', chapter: 'the-ticket' },
+      { text: "Prapor's tasks: 50 military electronics, a Theta/Epsilon/Kappa container, 40 repair kits", chapter: 'the-ticket', when: 'case-kept' },
+      { text: 'Case with dangerous cargo and $1,000,000 to Prapor', chapter: 'the-ticket' },
+      { text: 'Updated hash codes from Prapor, Solar Power 1', chapter: 'the-ticket' },
+    ],
+  },
+  {
+    ending: 'survivor',
+    via: [{ decision: 'kerman', option: 'refuse' }],
+    steps: [
+      { text: 'Refuse Kerman, swipe the Ticket at the Terminal intercom, talk to Prapor', chapter: 'the-ticket' },
+      { text: 'Pay Prapor 300,000,000 ₽', chapter: 'the-ticket', when: 'case-handed' },
+      { text: 'Pay Prapor 500,000,000 ₽', chapter: 'the-ticket', when: 'case-kept' },
+      { text: "Prapor's timed tasks: evidence folders to an SSD, 50 kills on Streets, 4 PMCs in one raid", chapter: 'the-ticket', sub: 'Run out of time: hand over a Kappa container instead' },
+    ],
+  },
+];
+
+/** The common finale. */
+export const FINALE: FlowStep[] = [
+  { text: 'Terminal: swipe your keycard, pass the security check', chapter: 'the-ticket' },
+  { text: 'Escape from Tarkov', chapter: 'the-ticket', sub: 'Optional: armory, Alpha-1 container, pumping station, pier' },
+];

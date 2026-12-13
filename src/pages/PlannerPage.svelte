@@ -10,6 +10,7 @@
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
+  import { linkTo, suggestChain, transitExit, transitLinks } from '../lib/planner/chain';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
   import ExtractPanel from '../lib/components/ExtractPanel.svelte';
   import { app } from '../lib/stores/app.svelte';
@@ -53,6 +54,47 @@
     setQuery({ skip: [...s].join(',') });
   }
 
+  // ---- multi-map chain (?chain=customs,interchange,streets-of-tarkov) ----
+  const chain = $derived((q.chain ?? '').split(',').filter(Boolean).map((n) => app.mapsByName.get(n)).filter(Boolean) as typeof pickable);
+  const legIndex = $derived(gameMap ? chain.findIndex((m) => m.id === gameMap.id) : -1);
+  const inChain = $derived(chain.length > 1 && legIndex >= 0);
+  const prevMap = $derived(inChain && legIndex > 0 ? chain[legIndex - 1] : null);
+  const nextMap = $derived(inChain && legIndex < chain.length - 1 ? chain[legIndex + 1] : null);
+  // You arrive next to the transit that leads back where you came from.
+  const arrival = $derived(gameMap && prevMap ? (linkTo(gameMap, prevMap.normalizedName) ?? null) : null);
+  const departure = $derived(gameMap && nextMap ? (linkTo(gameMap, nextMap.normalizedName) ?? null) : null);
+  const mapById = $derived(new Map(pickable.map((m) => [m.normalizedName, m])));
+  const lastMap = $derived(inChain ? chain[chain.length - 1] : gameMap);
+  const onward = $derived(lastMap ? transitLinks(lastMap).filter((l) => mapById.has(l.to) && !chain.some((c) => c.normalizedName === l.to)) : []);
+  function setChain(maps: { normalizedName: string }[]) {
+    setQuery({ chain: maps.length > 1 ? maps.map((m) => m.normalizedName).join(',') : null, spawn: maps.length > 1 && legIndex > 0 ? null : (q.spawn ?? null), exit: null });
+  }
+  function suggest() {
+    if (!gameMap) return;
+    const s = suggestChain(pickable, gameMap.normalizedName, tracked);
+    setChain(s.chain.map((id) => mapById.get(id)!).filter(Boolean));
+  }
+  function addNext(toId: string) {
+    const m = mapById.get(toId);
+    if (!m || !gameMap) return;
+    setChain([...(inChain ? chain : [gameMap]), m]);
+  }
+  function legHref(m: { normalizedName: string }, i: number) {
+    const keep: Record<string, string> = {};
+    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr']) if (q[k]) keep[k] = q[k];
+    if (i === 0 && q.spawn && legIndex === 0) keep.spawn = q.spawn;
+    const qs = new URLSearchParams(keep).toString();
+    return href('planner', m.normalizedName) + (qs ? `?${qs}` : '');
+  }
+  const legStops = (m: (typeof pickable)[number]) => {
+    const ts = tracked.filter((t) => questRelevantOn(t, m) && !skipped.has(t.id));
+    const inp = buildPlannerInput(ts, m, app.objectiveSet);
+    return inp.groups.length + inp.anywhere.length;
+  };
+  const leftOut = $derived(
+    inChain ? pickable.filter((m) => !chain.some((c) => c.id === m.id) && tracked.some((t) => questRelevantOn(t, m))) : [],
+  );
+
   // ---- inputs ----
   const tracked = $derived((app.progress.tracked.map((id) => app.tasksById.get(id)).filter(Boolean) as Task[]).filter((t) => app.questStatus(t) !== 'completed'));
   const trackedHere = $derived(gameMap ? tracked.filter((t) => questRelevantOn(t, gameMap)) : []);
@@ -75,7 +117,14 @@
   });
   const forcedExitId = $derived(exitChoice !== 'auto' ? exitChoice : (requiredExit?.exit.id ?? null));
 
-  const plan = $derived(input ? planRoute(input.groups, spawn?.pos ?? null, exits, forcedExitId) : null);
+  const startPos = $derived(arrival?.pos ?? (prevMap ? null : (spawn?.pos ?? null)));
+  const plan = $derived(
+    input
+      ? departure
+        ? planRoute(input.groups, startPos, [transitExit(departure)], departure.markerId)
+        : planRoute(input.groups, startPos, exits, forcedExitId)
+      : null,
+  );
   const clusters = $derived(plan ? clusterStops(plan.stops) : []);
 
   // ---- map drawing ----
@@ -167,7 +216,16 @@
     ...routeMarkers,
   ]);
   const visible = $derived(
-    new Set<LayerId>(['spawn-pmc', 'extract-pmc', 'extract-shared', 'route-stop', 'route-alt', 'cart', ...(showBtr ? (['btr'] as LayerId[]) : [])]),
+    new Set<LayerId>([
+      'spawn-pmc',
+      'extract-pmc',
+      'extract-shared',
+      'route-stop',
+      'route-alt',
+      'cart',
+      ...(showBtr ? (['btr'] as LayerId[]) : []),
+      ...(inChain ? (['transit'] as LayerId[]) : []),
+    ]),
   );
 
   let focus = $state<string[]>([]);
@@ -200,7 +258,9 @@
     selectedStop = i;
     focus = [`stop:${i}`];
   }
-  const selectedId = $derived(infoMarker ? infoMarker.id : selectedStop !== null ? `stop:${selectedStop}` : (spawnId ?? null));
+  const selectedId = $derived(
+    infoMarker ? infoMarker.id : selectedStop !== null ? `stop:${selectedStop}` : (departure?.markerId ?? spawnId ?? null),
+  );
 
 
   // ---- ticking objectives off during the raid ----
@@ -246,7 +306,7 @@
     bookmarks.add({
       kind: 'Raid Planner',
       group: gameMap?.name,
-      label: `${active.length} quests${plan?.exit ? ` → ${plan.exit.name}` : ''}`,
+      label: inChain ? chain.map((m) => m.name).join(' → ') : `${active.length} quests${plan?.exit ? ` → ${plan.exit.name}` : ''}`,
       route: currentRoute,
     });
   }
@@ -278,6 +338,41 @@
         <button title={existing ? 'Remove bookmark' : 'Bookmark this plan'} onclick={bookmark}>{existing ? '★' : '☆'}</button>
       </div>
 
+      <div class="chainbox">
+        {#if inChain}
+          <div class="chain">
+            {#each chain as m, i (m.id)}
+              {#if i}<span class="arr">→</span>{/if}
+              <a class="leg" class:cur={i === legIndex} href={legHref(m, i)} title="{legStops(m)} objectives on {m.name}">
+                <b>{i + 1}</b> {m.name} <small>{legStops(m) ? `${legStops(m)} obj` : 'pass'}</small>
+              </a>
+            {/each}
+          </div>
+          <div class="chainrow">
+            {#if onward.length}
+              <select value="" onchange={(e) => { addNext(e.currentTarget.value); e.currentTarget.value = ''; }}>
+                <option value="">+ Add a map after {lastMap?.name}</option>
+                {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}</option>{/each}
+              </select>
+            {/if}
+            <button class="mini" onclick={() => setChain([])}>Single map</button>
+          </div>
+          {#if leftOut.length}
+            <p class="muted small">Not reachable in this chain: {leftOut.map((m) => m.name).join(', ')}. Plan {leftOut.length === 1 ? 'it' : 'them'} as a separate raid.</p>
+          {/if}
+        {:else}
+          <div class="chainrow">
+            <button class="mini" onclick={suggest} title="Chain the maps of your tracked quests through transits, starting here">Plan across maps</button>
+            {#if onward.length}
+              <select value="" onchange={(e) => { addNext(e.currentTarget.value); e.currentTarget.value = ''; }}>
+                <option value="">Continue through a transit…</option>
+                {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}</option>{/each}
+              </select>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
       <h4>1. Quests this raid</h4>
       {#if trackedHere.length === 0}
         <p class="muted small">No tracked quests on {gameMap.name}. <a href={href('quests')}>Track quests</a> to plan a route.</p>
@@ -290,12 +385,26 @@
         </label>
       {/each}
 
+      {#if prevMap}
+        <h4>2. Arrive</h4>
+        <p class="small">Through the transit from <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a>{#if !arrival} <span class="muted">(its position isn't known, so the route starts at the first objective)</span>{/if}</p>
+      {:else}
       <h4>2. Spawn</h4>
       <select value={spawnId ?? ''} onchange={(e) => setQuery({ spawn: e.currentTarget.value || null })}>
         <option value="">Not picked yet (route starts at first objective)</option>
         {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
       </select>
+      {/if}
 
+      {#if nextMap}
+        <h4>3. Leave</h4>
+        {#if departure}
+          <p class="small">{departure.name}, then continue on <a href={legHref(nextMap, legIndex + 1)}>{nextMap.name} →</a></p>
+          {#if departure.conditions}<p class="muted small">{departure.conditions}</p>{/if}
+        {:else}
+          <p class="bad small">No transit from {gameMap.name} to {nextMap.name}.</p>
+        {/if}
+      {:else}
       <h4>3. Exfil</h4>
       <div class="exrow">
         <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
@@ -304,6 +413,7 @@
         </select>
         <button title="Requirements and pictures of this exfil" disabled={exitChoice === 'auto' && !plan?.exit} onclick={() => openExtract(exitChoice !== 'auto' ? exitChoice : plan?.exit?.id)}>Info</button>
       </div>
+      {/if}
 
       <div class="opts">
         <label class="check"><input type="checkbox" checked={showAlts} onchange={() => setQuery({ alts: showAlts ? '0' : null })} /> Show other possible spots</label>
@@ -338,7 +448,9 @@
           {clusters.length} stop{clusters.length === 1 ? '' : 's'}{plan.total ? ` · ~${fmt(plan.total)} straight-line` : ''}
         </p>
         <ol class="route">
-          {#if spawn}
+          {#if prevMap}
+            <li class="ends"><span class="num spawn">S</span> Arrive from {prevMap.name}</li>
+          {:else if spawn}
             <li class="ends"><span class="num spawn">S</span> Spawn: {spawn.name}</li>
           {/if}
           {#each clusters as cl, i (i)}
@@ -364,7 +476,9 @@
               </div>
             </li>
           {/each}
-          {#if plan.exit}
+          {#if departure && nextMap}
+            <li class="ends"><span class="num transit">T</span> <a href={legHref(nextMap, legIndex + 1)}>{departure.name} → leg {legIndex + 2}</a></li>
+          {:else if plan.exit}
             <li class="ends"><span class="num exit">E</span> Exfil: <button class="link" onclick={() => openExtract(plan?.exit?.id)}>{plan.exit.name}</button></li>
           {/if}
         </ol>
@@ -513,6 +627,56 @@
   }
   .num.exit {
     background: #5fd35f;
+  }
+  .num.transit {
+    background: #b48cff;
+  }
+  .chainbox {
+    margin: 8px 0 2px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel-2);
+  }
+  .chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .arr {
+    color: var(--muted);
+  }
+  .leg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.82rem;
+  }
+  .leg b {
+    color: #b48cff;
+  }
+  .leg small {
+    color: var(--muted);
+    font-size: 0.7rem;
+  }
+  .leg.cur {
+    border-color: var(--accent);
+    background: rgba(201, 182, 120, 0.15);
+  }
+  .chainrow {
+    display: flex;
+    gap: 6px;
+  }
+  .chainrow select {
+    flex: 1;
+    min-width: 0;
   }
   .stop {
     flex: 1;

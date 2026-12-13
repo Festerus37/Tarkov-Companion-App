@@ -7,7 +7,7 @@
   import { settings, type Settings } from '../lib/stores/settings.svelte';
   import { i18n, type Lang } from '../lib/i18n/index.svelte';
   import { app } from '../lib/stores/app.svelte';
-  import { tour } from '../lib/tour/tour.svelte';
+  import { tour } from '../lib/tour/tourState.svelte';
   function setLang(l: Lang) {
     if (l === i18n.lang) return;
     i18n.set(l);

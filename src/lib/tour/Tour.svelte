@@ -2,7 +2,7 @@
   // Greys out the whole app except one element; the card next to it explains
   // what it is. Click steps continue when that element is clicked.
   import { t as _ } from '../i18n/index.svelte';
-  import { STEPS, tour } from './tour.svelte';
+  import { STEPS, tour } from './tourState.svelte';
 
   let rect = $state<{ x: number; y: number; w: number; h: number } | null>(null);
   let vw = $state(innerWidth);

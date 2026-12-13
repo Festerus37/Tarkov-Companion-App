@@ -23,7 +23,7 @@
   import { i18n } from './lib/i18n/index.svelte';
   import StatsCapture from './lib/stats/StatsCapture.svelte';
   import { stats } from './lib/stats/stats.svelte';
-  import { tour } from './lib/tour/tour.svelte';
+  import { tour } from './lib/tour/tourState.svelte';
   import { inTauri } from './lib/eft/native';
 
   // The always-on-top mini window only shows objectives; syncing and log

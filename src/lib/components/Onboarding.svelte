@@ -3,7 +3,7 @@
   import { i18n, t as _, type Lang } from '../i18n/index.svelte';
   import { app, type Faction } from '../stores/app.svelte';
   import { readJson, writeJson } from '../stores/persist';
-  import { tour } from '../tour/tour.svelte';
+  import { tour } from '../tour/tourState.svelte';
 
   let { ondone }: { ondone: () => void } = $props();
 

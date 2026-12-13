@@ -352,7 +352,7 @@
             {#if onward.length}
               <select value="" onchange={(e) => { addNext(e.currentTarget.value); e.currentTarget.value = ''; }}>
                 <option value="">+ Add a map after {lastMap?.name}</option>
-                {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}</option>{/each}
+                {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}{l.storyOnly ? ' (story only)' : ''}</option>{/each}
               </select>
             {/if}
             <button class="mini" onclick={() => setChain([])}>Single map</button>
@@ -366,7 +366,7 @@
             {#if onward.length}
               <select value="" onchange={(e) => { addNext(e.currentTarget.value); e.currentTarget.value = ''; }}>
                 <option value="">Continue through a transit…</option>
-                {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}</option>{/each}
+                {#each onward as l (l.to)}<option value={l.to}>{mapById.get(l.to)?.name}{l.storyOnly ? ' (story only)' : ''}</option>{/each}
               </select>
             {/if}
           </div>

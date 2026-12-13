@@ -16,7 +16,12 @@ export interface TransitLink {
   name: string;
   pos: Pos;
   conditions?: string;
+  /** Only used during the story (Shoreline -> Terminal): never auto-chained. */
+  storyOnly?: boolean;
 }
+
+/** Transits that exist only as part of the story (Tomas 2026-12-13). */
+const STORY_ONLY = new Set(['terminal']);
 
 /** Transits on a map, with positions as drawn on the map (market fixes applied). */
 const linkCache = new WeakMap<GameMap, TransitLink[]>();
@@ -28,8 +33,15 @@ export function transitLinks(map: GameMap): TransitLink[] {
   for (const t of map.transits ?? []) {
     if (!t.map?.normalizedName) continue;
     const m = markers.find((x) => x.id === `tr:${t.id}` || x.id.startsWith(`tr:${t.id}~`));
+    const to = baseName(t.map.normalizedName);
+    if (STORY_ONLY.has(to)) {
+      // Hidden from the map by the market check, but it does exist for the story.
+      const p = m?.pos ?? t.position;
+      if (p) out.push({ to, markerId: m?.id ?? `tr:${t.id}`, name: t.description ?? `Transit to ${t.map.name}`, pos: p, storyOnly: true });
+      continue;
+    }
     if (!m) continue; // hidden by a market fix
-    out.push({ to: baseName(t.map.normalizedName), markerId: m.id, name: m.title, pos: m.pos, conditions: m.subtitle });
+    out.push({ to, markerId: m.id, name: m.title, pos: m.pos, conditions: m.subtitle });
   }
   linkCache.set(map, out);
   return out;
@@ -48,6 +60,7 @@ export function shortestPath(maps: GameMap[], from: string, to: string): string[
     const m = byId.get(cur);
     if (!m) continue;
     for (const l of transitLinks(m)) {
+      if (l.storyOnly) continue;
       if (prev.has(l.to) || !byId.has(l.to)) continue;
       prev.set(l.to, cur);
       if (l.to === to) {

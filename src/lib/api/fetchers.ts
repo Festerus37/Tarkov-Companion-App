@@ -353,3 +353,96 @@ export async function fetchLooseLoot(http: HttpText, mode: GameMode): Promise<Lo
   }
   return out;
 }
+
+// ---- items, prices and the in-game category tree (Loot page) ----
+
+export interface LootCategory {
+  id: string;
+  name: string;
+  parent: string | null;
+}
+
+export interface TraderOffer {
+  trader: string;
+  priceRUB: number;
+  /** Buying from a trader: loyalty level needed. */
+  level?: number;
+}
+
+export interface LootItem {
+  id: string;
+  name: string;
+  shortName: string;
+  width: number;
+  height: number;
+  basePrice: number;
+  /** Flea average over 24 h, and the lowest offer right now (RUB). */
+  avg24h: number | null;
+  lastLow: number | null;
+  /** In-game handbook categories (the tree), most specific first. */
+  categories: string[];
+  sellTo: TraderOffer[];
+  buyFrom: TraderOffer[];
+  noFlea: boolean;
+}
+
+export interface LootData {
+  items: LootItem[];
+  categories: LootCategory[];
+  fleaMinLevel: number | null;
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const idOf = (v: unknown): string | null => (typeof v === 'string' ? v : typeof (v as Raw)?.id === 'string' ? (v as Raw).id : null);
+
+/** The big items file, trimmed to what the Loot page shows. Fetched only when the Loot page opens. */
+export async function fetchItems(http: HttpText, mode: GameMode): Promise<LootData> {
+  const [raw, en, tradersRaw, tradersEn] = await Promise.all([
+    getJson<Raw>(http, `/${mode}/items`),
+    getJson<{ data: Dict }>(http, `/${mode}/items_en`),
+    getJson<Raw>(http, `/${mode}/traders`),
+    getJson<{ data: Dict }>(http, `/${mode}/traders_en`),
+  ]);
+  const d = raw.data ?? {};
+  const itemsEn = en.data ?? {};
+  const traders: Record<string, Raw> = tradersRaw.data?.traders ?? tradersRaw.data ?? {};
+  const tEn = tradersEn.data ?? {};
+  const traderName = (id: unknown) => (typeof id === 'string' ? (tEn[`${id} Nickname`] ?? tr(tEn, traders[id]?.name) ?? id) : '?');
+
+  const categories: LootCategory[] = asArray<Raw>(d.handbookCategories).map((c) => ({
+    id: c.id,
+    name: tr(itemsEn, c.name) || c.normalizedName || c.id,
+    parent: idOf(c.parent),
+  }));
+  // Some exports list children instead of parents.
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  for (const c of asArray<Raw>(d.handbookCategories)) {
+    for (const ch of Array.isArray(c.children) ? c.children : []) {
+      const k = byId.get(idOf(ch) ?? '');
+      if (k && !k.parent) k.parent = c.id;
+    }
+  }
+
+  const items: LootItem[] = asArray<Raw>(d.items)
+    .filter((it) => it?.id && !(Array.isArray(it.types) && it.types.includes('preset')))
+    .map((it) => ({
+      id: it.id,
+      name: tr(itemsEn, it.name) || itemsEn[`${it.id} Name`] || it.id,
+      shortName: tr(itemsEn, it.shortName) || itemsEn[`${it.id} ShortName`] || '',
+      width: num(it.width) ?? 1,
+      height: num(it.height) ?? 1,
+      basePrice: num(it.basePrice) ?? 0,
+      avg24h: num(it.avg24hPrice),
+      lastLow: num(it.lastLowPrice),
+      categories: (Array.isArray(it.handbookCategories) ? it.handbookCategories : []).map(idOf).filter((x: string | null): x is string => !!x),
+      sellTo: (Array.isArray(it.sellToTrader) ? it.sellToTrader : [])
+        .map((o: Raw) => ({ trader: traderName(o.trader), priceRUB: num(o.priceRUB) ?? num(o.price) ?? 0 }))
+        .filter((o: TraderOffer) => o.priceRUB > 0),
+      buyFrom: (Array.isArray(it.buyFromTrader) ? it.buyFromTrader : [])
+        .map((o: Raw) => ({ trader: traderName(o.trader), priceRUB: num(o.priceRUB) ?? num(o.price) ?? 0, level: num(o.minTraderLevel) ?? undefined }))
+        .filter((o: TraderOffer) => o.priceRUB > 0),
+      noFlea: Array.isArray(it.types) && it.types.includes('noFlea'),
+    }));
+  if (!items.length) throw new Error(`tarkov.dev returned no items for ${mode}`);
+  return { items, categories, fleaMinLevel: num(d.fleaMarket?.minPlayerLevel) };
+}

@@ -2,10 +2,10 @@ import { applyQuestFixes } from './questFixes';
 import { cached } from './cache';
 import { applyMapFixes } from '../map/fixes';
 import { httpText } from './http';
-import { fetchLooseLoot, fetchModeData, MAP_CONFIG_URL, type LooseLoot, type ModeData } from './fetchers';
+import { fetchItems, fetchLooseLoot, fetchModeData, MAP_CONFIG_URL, type LootData, type LooseLoot, type ModeData } from './fetchers';
 import type { GameData, GameMap, GameMode, Task } from './types';
 
-export type { LooseLoot };
+export type { LooseLoot, LootData };
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 const ONE_DAY = 24 * 60 * 60 * 1000;
@@ -140,4 +140,11 @@ export async function loadSvg(url: string): Promise<string> {
 export async function loadLooseLoot(mode: GameMode): Promise<LooseLoot> {
   const res = await cached<LooseLoot>(`loose:${mode}`, ONE_DAY, () => fetchLooseLoot(httpText, mode));
   return res.value;
+}
+
+// ---- items and prices (Loot page) ----
+
+export async function loadItems(mode: GameMode, force = false): Promise<{ data: LootData; savedAt: number }> {
+  const res = await cached<LootData>(`items1:${mode}`, SIX_HOURS, () => fetchItems(httpText, mode), force);
+  return { data: res.value, savedAt: res.savedAt };
 }

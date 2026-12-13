@@ -11,6 +11,7 @@
   import StoryPage from './pages/StoryPage.svelte';
   import SquadPage from './pages/SquadPage.svelte';
   import SettingsPage from './pages/SettingsPage.svelte';
+  import LootPage from './pages/LootPage.svelte';
   import { squad } from './lib/stores/squad.svelte';
   import { eft } from './lib/stores/eft.svelte';
   import MiniPage from './pages/MiniPage.svelte';
@@ -75,7 +76,7 @@
   {:else if section === 'planner'}
     <PlannerPage />
   {:else if section === 'loot'}
-    <Placeholder title="Loot" note="In-game category tree with known spawn locations. Planned." />
+    <LootPage />
   {:else if section === 'hideout'}
     <Placeholder title="Hideout" note="Per-station upgrade columns with item requirements. Planned." />
   {:else if section === 'enemies'}

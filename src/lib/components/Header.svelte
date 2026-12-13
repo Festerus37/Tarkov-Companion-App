@@ -65,7 +65,7 @@
 
   <div class="menu-anchor">
     <button onclick={() => (menu = menu === 'bookmarks' ? null : 'bookmarks')} class:open={menu === 'bookmarks'}>
-      ★<span class="lbl"> Bookmarks</span>{bookmarks.list.length ? ` (${bookmarks.list.length})` : ''}
+      ★<span class="lbl">Bookmarks</span>{bookmarks.list.length ? ` (${bookmarks.list.length})` : ''}
     </button>
     {#if menu === 'bookmarks'}
       <BookmarksMenu onclose={() => (menu = null)} />
@@ -157,6 +157,9 @@
   header button {
     height: 30px;
     white-space: nowrap;
+  }
+  .lbl {
+    margin-left: 5px;
   }
   @media (max-width: 1250px) {
     .lbl,

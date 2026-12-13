@@ -1,34 +1,26 @@
 <script lang="ts">
-  // Story: every story chapter, the choices that fork it and the four endings.
-  // Top: the road to the endings (main line + The Ticket's decision tree).
-  // Below: the side chapters that hold the evidence Savior needs. Clicking a
-  // chapter opens its full step list from the wiki, with ticks.
+  // Story: every chapter, fork and ending on one big canvas that pans and
+  // zooms like the maps (layout in src/lib/storyGraph.ts). Clicking a chapter
+  // opens its full step list from the wiki, with ticks.
   import { fly } from 'svelte/transition';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
   import { loadBanners, loadWikiChapter, type StoryLine, type WikiChapter } from '../lib/api/wikiStory';
   import { app } from '../lib/stores/app.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import { story } from '../lib/stores/story.svelte';
+  import { EDGES, NODES, type GEdge, type GNode } from '../lib/storyGraph';
   import {
-    ACCEPT_STEPS,
     CHAPTERS,
     DECISIONS,
-    FINALE,
-    LANES,
-    TRUNK,
     ENDINGS,
-    LOOSE_EVIDENCE,
     chapterById,
     decisionById,
     reachable,
     type Chapter,
     type Decision,
     type EndingId,
-    type FlowStep,
   } from '../lib/story';
 
-  const main = CHAPTERS.filter((c) => c.kind === 'main');
-  const side = CHAPTERS.filter((c) => c.kind === 'side');
 
   // Wiki data for every chapter (cached a week), so cards can show progress.
   let wiki = $state<Record<string, WikiChapter>>({});
@@ -106,15 +98,156 @@
   const decisionsOf = (id: string) => DECISIONS.filter((d) => d.chapter === id);
   const optLabel = (d: Decision) => d.options.find((o) => o.id === choices[d.id])?.label;
   const endingById = new Map(ENDINGS.map((e) => [e.id, e]));
-  const tree = {
-    kerman: decisionById.get('kerman')!,
-    evidence: decisionById.get('evidence')!,
-    handin: decisionById.get('handin')!,
-  };
   const pick = (d: Decision, o: string) => story.choose(d.id, o);
   const isPicked = (d: Decision, o: string) => choices[d.id] === o;
   const chaptersDone = $derived(CHAPTERS.filter((c) => progress(c).pct === 100).length);
   const endingsDone = $derived(ENDINGS.filter((e) => story.endingDone(e.id)).length);
+
+  // ---- canvas: pan with left-drag, zoom with the wheel (like the maps) ----
+  let view = $state<HTMLDivElement>();
+  let tx = $state(40);
+  let ty = $state(0);
+  let k = $state(0.5);
+  let heights = $state<Record<string, number>>({});
+  const W = (n: GNode) => n.w ?? (n.kind === 'decision' ? 250 : n.kind === 'start' ? 200 : 290);
+  const H = (n: GNode) => heights[n.id] ?? 90;
+  const byId = new Map(NODES.map((n) => [n.id, n]));
+
+  function measure(el: HTMLElement, id: string) {
+    const ro = new ResizeObserver(() => (heights = { ...heights, [id]: el.offsetHeight }));
+    ro.observe(el);
+    return { destroy: () => ro.disconnect() };
+  }
+
+  const bounds = () => {
+    const xs = NODES.flatMap((n) => [n.x, n.x + W(n)]);
+    const ys = NODES.flatMap((n) => [n.y, n.y + H(n)]);
+    return { x0: Math.min(...xs) - 60, x1: Math.max(...xs) + 60, y0: Math.min(...ys) - 60, y1: Math.max(...ys) + 60 };
+  };
+  function fit() {
+    if (!view) return;
+    const b = bounds();
+    const r = view.getBoundingClientRect();
+    k = Math.min(r.width / (b.x1 - b.x0), r.height / (b.y1 - b.y0));
+    tx = -b.x0 * k + (r.width - (b.x1 - b.x0) * k) / 2;
+    ty = -b.y0 * k + (r.height - (b.y1 - b.y0) * k) / 2;
+  }
+  // Opening view: readable zoom, parked on the start of the main line.
+  function home() {
+    if (!view) return;
+    const r = view.getBoundingClientRect();
+    const b = bounds();
+    k = Math.max(0.55, Math.min(0.8, r.height / 1100));
+    tx = -b.x0 * k + 20;
+    ty = r.height / 2 - 40 * k;
+  }
+  function zoomAt(f: number, cx: number, cy: number) {
+    const nk = Math.min(2, Math.max(0.12, k * f));
+    tx = cx - ((cx - tx) * nk) / k;
+    ty = cy - ((cy - ty) * nk) / k;
+    k = nk;
+  }
+  function zoomBtn(f: number) {
+    const r = view!.getBoundingClientRect();
+    zoomAt(f, r.width / 2, r.height / 2);
+  }
+  function onWheel(e: WheelEvent) {
+    e.preventDefault();
+    const r = view!.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }
+  let drag = $state<{ x: number; y: number; tx: number; ty: number; moved: boolean; id: number } | null>(null);
+  let suppressClick = false;
+  function onDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false, id: e.pointerId };
+  }
+  function onMove(e: PointerEvent) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) > 4) {
+      drag.moved = true;
+      view?.setPointerCapture(drag.id);
+    }
+    if (drag.moved) {
+      tx = drag.tx + dx;
+      ty = drag.ty + dy;
+    }
+  }
+  function onUp() {
+    if (drag?.moved) suppressClick = true;
+    drag = null;
+  }
+  function onClickCapture(e: MouseEvent) {
+    if (suppressClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClick = false;
+    }
+  }
+  let fitted = false;
+  $effect(() => {
+    // Fit once the nodes have been measured.
+    if (!fitted && view && Object.keys(heights).length >= NODES.length) {
+      fitted = true;
+      home();
+    }
+  });
+
+  // ---- fading what your choices rule out ----
+  const caseKept = $derived(caseChoice === 'keep');
+  const caseHanded = $derived(caseChoice === 'hand' || caseChoice === 'pretend');
+  function nodeOff(n: GNode): boolean {
+    if (n.when === 'case-kept' && caseHanded) return true;
+    if (n.when === 'case-handed' && caseKept) return true;
+    if (n.leadsTo && !n.leadsTo.some((e) => canReach.has(e))) return true;
+    return false;
+  }
+  function edgeOff(e: GEdge): boolean {
+    const a = byId.get(e.from)!;
+    const b = byId.get(e.to)!;
+    if (nodeOff(a) || nodeOff(b)) return true;
+    if (e.choice) {
+      const pickNow = choices[e.choice.decision];
+      const opts = Array.isArray(e.choice.option) ? e.choice.option : [e.choice.option];
+      if (pickNow && !opts.includes(pickNow)) return true;
+    }
+    if (e.label === 'kept the case' && caseHanded) return true;
+    if ((e.label === 'gave the case' || e.label === 'case recovered') && caseKept) return true;
+    return false;
+  }
+  const edgeOn = (e: GEdge) => {
+    if (!e.choice) return false;
+    const opts = Array.isArray(e.choice.option) ? e.choice.option : [e.choice.option];
+    return opts.includes(choices[e.choice.decision]);
+  };
+
+  function path(e: GEdge): { d: string; mx: number; my: number } {
+    const a = byId.get(e.from)!;
+    const b = byId.get(e.to)!;
+    if (e.kind === 'evidence' || e.kind === 'note') {
+      const below = b.y > a.y + H(a);
+      const x1 = a.x + W(a) / 2;
+      const y1 = below ? a.y + H(a) : a.y;
+      const x2 = b.x + W(b) / 2;
+      const y2 = below ? b.y : b.y + H(b);
+      const c = Math.max(80, Math.abs(y2 - y1) / 2) * (below ? 1 : -1);
+      return { d: `M${x1},${y1} C${x1},${y1 + c} ${x2},${y2 - c} ${x2},${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 };
+    }
+    const x1 = a.x + W(a);
+    const y1 = a.y + H(a) / 2;
+    const x2 = b.x;
+    const y2 = b.y + H(b) / 2;
+    const c = Math.max(60, (x2 - x1) / 2);
+    return { d: `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 };
+  }
+  function choose(e: GEdge) {
+    if (!e.choice) return;
+    const opt = Array.isArray(e.choice.option) ? e.choice.option[0] : e.choice.option;
+    story.choose(e.choice.decision, opt);
+  }
+  const sideCount = CHAPTERS.length;
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -124,146 +257,106 @@
   <span class="echip" class:off={!canReach.has(id)} class:got={story.endingDone(id)} style="--c:{e.color}">{e.name}</span>
 {/snippet}
 
-{#snippet chapterCard(c: Chapter)}
-  {@const pr = progress(c)}
-  <a class="chap" class:done={pr.pct === 100} class:sel={openId === c.id} href={href('story', c.id)}>
-    {#if banners[c.wiki]}<img src={banners[c.wiki]} alt="" referrerpolicy="no-referrer" loading="lazy" />{/if}
-    <div class="chap-body">
-      <b>{c.title}</b>
-      {#each decisionsOf(c.id).filter(active) as d (d.id)}
-        <span class="pickline">{d.question}: <i>{optLabel(d) ?? 'not decided'}</i></span>
-      {/each}
-      <span class="bar"><i style="width:{pr.pct}%"></i></span>
-      <span class="count">{pr.pct === 100 ? 'Complete' : pr.total ? `${pr.done}/${pr.total} steps` : wikiErr[c.id] ? 'Steps unavailable offline' : 'Loading steps…'}</span>
-    </div>
-  </a>
-{/snippet}
-
-<div class="room">
-  <header class="head">
+<div class="story">
+  <header class="bar-top">
     <div>
       <div class="kicker">Escape from Tarkov · {app.mode === 'pve' ? 'PVE' : 'PVP'}</div>
       <h1>Story</h1>
     </div>
     <div class="sum">
-      <span><b>{chaptersDone}</b>/{CHAPTERS.length} chapters</span>
+      <span><b>{chaptersDone}</b>/{sideCount} chapters</span>
       <span><b>{endingsDone}</b>/4 endings</span>
+      <span class="reach">{#each ENDINGS as e (e.id)}{@render endingChip(e.id)}{/each}</span>
       <ConfirmButton class="reset" label="New run" confirmLabel="Clear chapters and choices?" onconfirm={() => story.resetRun()} />
     </div>
   </header>
 
-  <section class="flow">
-    <h3>Every route to the four endings</h3>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="view"
+    bind:this={view}
+    onwheel={onWheel}
+    onpointerdown={onDown}
+    onpointermove={onMove}
+    onpointerup={onUp}
+    onpointercancel={onUp}
+    onclickcapture={onClickCapture}
+    class:grabbing={drag?.moved}
+  >
+    <div class="world" style="transform: translate({tx}px, {ty}px) scale({k})">
+      <svg class="wires" style="left:-4000px;top:-4000px" width="16000" height="10000" viewBox="-4000 -4000 16000 10000">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f98" /></marker>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9c27a" /></marker>
+        </defs>
+        {#each EDGES as e (e.from + e.to)}
+          {@const p = path(e)}
+          <path d={p.d} class="wire {e.kind ?? 'main'}" class:off={edgeOff(e)} class:on={edgeOn(e)} marker-end={edgeOn(e) ? 'url(#arr-on)' : 'url(#arr)'} />
+        {/each}
+      </svg>
 
-    {#snippet stepBox(st: FlowStep)}
-      {@const off = (st.when === 'case-kept' && caseChoice && caseChoice !== 'keep') || (st.when === 'case-handed' && caseChoice === 'keep')}
-      <li class="fs" class:off>
-        {#if st.when}<span class="cv">{st.when === 'case-kept' ? 'Kept the case' : 'Gave the case'}</span>{/if}
-        {st.text}
-        {#if st.sub}<small>{st.sub}</small>{/if}
-      </li>
-    {/snippet}
-    {#snippet decisionBox(d: Decision)}
-      <div class="dnode" class:inactive={!active(d)}>
-        <span class="dq">◆ {d.question}</span>
-        <div class="opts">
-          {#each d.options as o (o.id)}
-            <button class:on={isPicked(d, o.id)} onclick={() => pick(d, o.id)} disabled={!active(d)} title={o.effect}>{o.label}</button>
-          {/each}
-        </div>
-      </div>
-    {/snippet}
-
-    <div class="trunk">
-      {#each TRUNK as stage, i (stage.title)}
-        {#if i}<div class="down"></div>{/if}
-        <div class="stage">
-          <a class="stitle" href={href('story', stage.chapter ?? '')}>{stage.title}{#if stage.chapter && progress(chapterById.get(stage.chapter)!).pct === 100} ✓{/if}</a>
-          <ul>{#each stage.steps as st (st.text)}{@render stepBox(st)}{/each}</ul>
-          {#if stage.decision}{@render decisionBox(decisionById.get(stage.decision)!)}{/if}
-        </div>
+      {#each EDGES.filter((e) => e.label) as e (e.from + e.to)}
+        {@const p = path(e)}
+        {#if e.choice}
+          <button class="elabel pick" class:on={edgeOn(e)} class:off={edgeOff(e)} style="left:{p.mx}px;top:{p.my}px" onclick={() => choose(e)}>{e.label}</button>
+        {:else}
+          <span class="elabel" class:off={edgeOff(e)} style="left:{p.mx}px;top:{p.my}px">{e.label}</span>
+        {/if}
       {/each}
-      <div class="down"></div>
-    </div>
 
-    <div class="lanes">
-      <!-- Accept (Savior, Debtor, Fallen) vs Refuse (Survivor) -->
-      <div class="fork" style="grid-column: 1 / 4" class:off={choices.kerman === 'refuse'}>
-        <span class="via">Accept Kerman's offer</span>
-        <ul>{#each ACCEPT_STEPS as st (st.text)}{@render stepBox(st)}{/each}</ul>
-        {@render decisionBox(tree.evidence)}
-      </div>
-      <div class="fork" style="grid-column: 4" class:off={choices.kerman === 'accept'}>
-        <span class="via">Refuse Kerman's offer</span>
-      </div>
-
-      <div class="fork" style="grid-column: 1 / 3" class:off={choices.evidence === 'refuse' || choices.kerman === 'refuse'}>
-        <span class="via">Agree to find evidence</span>
-        {@render decisionBox(tree.handin)}
-      </div>
-      <div class="fork" style="grid-column: 3" class:off={choices.evidence === 'agree' || choices.kerman === 'refuse'}>
-        <span class="via">Refuse to find evidence</span>
-      </div>
-      <div class="fork blank" style="grid-column: 4"></div>
-
-      {#each LANES as lane, i (lane.ending)}
-        {@const e = endingById.get(lane.ending)!}
-        <div class="lane" class:off={!canReach.has(lane.ending)} style="grid-column: {i + 1}; --c:{e.color}">
-          {#if lane.ending === 'savior'}<span class="via">All 8 major evidence</span>{:else if lane.ending === 'debtor'}<span class="via">2 major evidence or fewer</span>{/if}
-          <ul>{#each lane.steps as st (st.text)}{@render stepBox(st)}{/each}</ul>
-          {#if lane.ending === 'savior'}
-            <ul class="evlist">
-              {#each side.filter((c) => c.evidence) as c (c.id)}
-                {#each c.evidence ?? [] as ev (ev)}<li><a href={href('story', c.id)}>{c.title}</a>: {ev}</li>{/each}
+      {#each NODES as n (n.id)}
+        {@const off = nodeOff(n)}
+        {#if n.kind === 'chapter' && n.chapter}
+          {@const c = chapterById.get(n.chapter)!}
+          {@const pr = progress(c)}
+          <a class="node chapter" class:off class:done={pr.pct === 100} class:sel={openId === c.id} href={href('story', c.id)} style="left:{n.x}px;top:{n.y}px;width:{W(n)}px" use:measure={n.id}>
+            {#if banners[c.wiki]}<img src={banners[c.wiki]} alt="" referrerpolicy="no-referrer" draggable="false" />{/if}
+            <div class="nb">
+              <b>{n.title}</b>
+              {#each n.lines ?? [] as l (l)}<span class="ln">{l}</span>{/each}
+              {#if n.sub}<span class="ev">{n.sub}</span>{/if}
+              <span class="bar"><i style="width:{pr.pct}%"></i></span>
+              <span class="count">{pr.pct === 100 ? 'Complete' : pr.total ? `${pr.done}/${pr.total} steps · open` : 'Open chapter'}</span>
+            </div>
+          </a>
+        {:else if n.kind === 'decision' && n.decision}
+          {@const d = decisionById.get(n.decision)!}
+          <div class="node decision" class:off style="left:{n.x}px;top:{n.y}px;width:{W(n)}px" use:measure={n.id}>
+            <span class="dq">◆ {n.title}</span>
+            {#if n.sub}<small>{n.sub}</small>{/if}
+            <div class="opts">
+              {#each d.options as o (o.id)}
+                <button class:on={isPicked(d, o.id)} onclick={() => pick(d, o.id)} disabled={!active(d)} title={o.effect}>{o.label}</button>
               {/each}
-              <li>{LOOSE_EVIDENCE}</li>
-            </ul>
-          {/if}
-        </div>
-      {/each}
-
-      <div class="finale" style="grid-column: 1 / 5">
-        <span class="via">All routes</span>
-        <ul class="row">{#each FINALE as st (st.text)}{@render stepBox(st)}{/each}</ul>
-      </div>
-
-      {#each ENDINGS.slice().sort((a, b) => LANES.findIndex((l) => l.ending === a.id) - LANES.findIndex((l) => l.ending === b.id)) as e, i (e.id)}
-        <div class="ending" class:off={!canReach.has(e.id)} class:got={story.endingDone(e.id)} style="grid-column: {i + 1}; --c:{e.color}">
-          <div class="etop">
+            </div>
+          </div>
+        {:else if n.kind === 'ending' && n.ending}
+          {@const e = endingById.get(n.ending)!}
+          <div class="node ending" class:off class:got={story.endingDone(e.id)} style="left:{n.x}px;top:{n.y}px;width:{W(n)}px;--c:{e.color}" use:measure={n.id}>
             <b>{e.name}</b>
+            <i>{e.subtitle}</i>
             <label><input type="checkbox" checked={story.endingDone(e.id)} onchange={() => story.toggleEnding(e.id)} /> Reached</label>
           </div>
-          <i>{e.subtitle}</i>
-        </div>
+        {:else}
+          <div class="node {n.kind}" class:off style="left:{n.x}px;top:{n.y}px;width:{W(n)}px" use:measure={n.id}>
+            {#if n.when}<span class="cv">{n.when === 'case-kept' ? 'Kept the case' : 'Gave the case'}</span>{/if}
+            <b>{n.title}</b>
+            {#if n.sub}<small>{n.sub}</small>{/if}
+          </div>
+        {/if}
       {/each}
     </div>
-    <p class="hint">The only other fork, Blue Fire's Item #1156 fragment (keep it for an achievement, or give it to Mechanic for 1.5M ₽), doesn't change the ending.</p>
-  </section>
 
-  <section>
-    <h3 class="sect">Main line</h3>
-    <div class="sides">
-      {#each main as c (c.id)}<div class="sidewrap">{@render chapterCard(c)}</div>{/each}
+    <div class="tools">
+      <button onclick={() => zoomBtn(1.25)} title="Zoom in">+</button>
+      <button onclick={() => zoomBtn(0.8)} title="Zoom out">−</button>
+      <button onclick={fit} title="Show everything">Fit</button>
+      <button onclick={home} title="Back to the start">Start</button>
     </div>
-  </section>
-
-  <section>
-    <h3 class="sect">Side chapters · ★ major evidence for Savior</h3>
-    <div class="sides">
-      {#each side as c (c.id)}
-        <div class="sidewrap">
-          {@render chapterCard(c)}
-          {#if c.evidence}<ul class="evid">{#each c.evidence as ev (ev)}<li>★ {ev}</li>{/each}</ul>{/if}
-        </div>
-      {/each}
-    </div>
-    <p class="loose">★ Not tied to a chapter: {LOOSE_EVIDENCE}. Kerman needs 8 of the 9.</p>
-  </section>
-
-  <p class="credit">
-    Chapters, steps and choices: <a href="https://escapefromtarkov.fandom.com/wiki/Story_chapters" target="_blank" rel="noreferrer">Escape from Tarkov Wiki</a> (CC BY-SA).
-    Ticked by hand: the game doesn't write story progress anywhere this app can read yet.
-  </p>
+    <p class="credit">
+      Chapters and steps: <a href="https://escapefromtarkov.fandom.com/wiki/Story_chapters" target="_blank" rel="noreferrer">Escape from Tarkov Wiki</a> (CC BY-SA). Ticked by hand.
+    </p>
+  </div>
 </div>
 
 {#if open}
@@ -332,194 +425,215 @@
 {/if}
 
 <style>
-  .room {
+  .story {
+    position: relative;
     height: calc(100vh - var(--header-h));
-    overflow-y: auto;
-    padding: 22px 28px 30px;
-    background:
-      radial-gradient(ellipse at 50% -10%, rgba(150, 190, 255, 0.08), transparent 55%),
-      repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 240px),
-      linear-gradient(#1d1f21, #141516);
+    display: flex;
+    flex-direction: column;
+    background: #121314;
   }
-  .head {
+  .bar-top {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 20px;
-    flex-wrap: wrap;
-    margin-bottom: 18px;
-  }
-  .kicker {
-    font-size: 0.72rem;
-    letter-spacing: 0.4em;
-    text-transform: uppercase;
-    color: var(--accent);
+    gap: 16px;
+    padding: 12px 22px 10px;
+    border-bottom: 1px solid #2a2c30;
+    background: #17181a;
+    z-index: 2;
   }
   h1 {
-    margin: 2px 0 0;
+    margin: 0;
     font-family: Bahnschrift, 'DIN Alternate', system-ui, sans-serif;
-    font-size: 2.1rem;
+    font-size: 1.6rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
   .sum {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
     color: var(--muted);
   }
   .sum b {
     color: var(--text);
-    font-size: 1.15rem;
+    font-size: 1.1rem;
+  }
+  .reach {
+    display: flex;
+    gap: 5px;
   }
   .sum :global(.reset) {
     font-size: 0.8rem;
   }
-  h3 {
-    margin: 0 0 10px;
-    font-size: 0.78rem;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--accent);
-  }
-  .sect {
-    margin-top: 26px;
-  }
-  /* Chapter card: banner strip on top, progress below. */
-  .chap {
-    display: block;
+  .view {
     position: relative;
+    flex: 1;
     overflow: hidden;
-    border: 1px solid #34363a;
-    border-radius: 4px;
-    background: #1b1d20;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    background:
+      radial-gradient(circle, rgba(255, 255, 255, 0.05) 1px, transparent 1.5px) 0 0 / 28px 28px,
+      radial-gradient(ellipse at 50% 30%, #1b1d21, #101112);
+  }
+  .view.grabbing {
+    cursor: grabbing;
+  }
+  .world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+  }
+  .wires {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .wire {
+    fill: none;
+    stroke: #6c717a;
+    stroke-width: 2.5;
+    transition: opacity 0.2s, stroke 0.2s;
+  }
+  .wire.on {
+    stroke: #d9c27a;
+    stroke-width: 3.5;
+  }
+  .wire.evidence {
+    stroke: #b59a4a;
+    stroke-dasharray: 2 7;
+    stroke-linecap: round;
+    stroke-width: 2.5;
+  }
+  .wire.note {
+    stroke: #5a5f68;
+    stroke-dasharray: 8 8;
+  }
+  .wire.off {
+    opacity: 0.18;
+  }
+  .elabel {
+    position: absolute;
+    translate: -50% -50%;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #17191c;
+    border: 1px solid #3a3d42;
+    color: #b8bcc2;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  .elabel.pick {
+    cursor: pointer;
+    border-color: #6a5a35;
+    color: #e3d3a0;
+  }
+  .elabel.on {
+    background: #d9c27a;
+    color: #111;
+    font-weight: 700;
+  }
+  .elabel.off {
+    opacity: 0.25;
+  }
+  .node {
+    position: absolute;
+    box-sizing: border-box;
+    border-radius: 6px;
+    border: 1px solid #3a3d42;
+    background: #1f2125;
     color: var(--text);
-    text-decoration: none;
-    transition: border-color 0.15s, transform 0.15s;
-  }
-  .chap:hover,
-  .chap.sel {
-    border-color: var(--accent);
-    transform: translateY(-2px);
-  }
-  .chap img {
-    display: block;
-    width: 100%;
-    height: 64px;
-    object-fit: cover;
-    filter: saturate(0.85) brightness(0.85);
-  }
-  .chap.done img {
-    filter: grayscale(0.2) brightness(0.6);
-  }
-  .chap-body {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    transition: opacity 0.2s, border-color 0.15s;
+    padding: 9px 11px;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 10px 9px;
   }
-  .chap-body b {
+  .node.off {
+    opacity: 0.25;
+  }
+  .node b {
     font-size: 0.98rem;
-    letter-spacing: 0.04em;
   }
-  .chap.done .chap-body b::after {
+  .node small {
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+  .node.start {
+    border-radius: 30px;
+    text-align: center;
+    background: #262a30;
+    border-color: #5a6170;
+  }
+  .node.chapter {
+    padding: 0;
+    overflow: hidden;
+    text-decoration: none;
+    border-color: #4a4e56;
+  }
+  .node.chapter:hover,
+  .node.chapter.sel {
+    border-color: var(--accent);
+  }
+  .node.chapter img {
+    display: block;
+    width: 100%;
+    height: 70px;
+    object-fit: cover;
+    filter: brightness(0.85);
+    pointer-events: none;
+  }
+  .nb {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 11px 10px;
+  }
+  .nb b {
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    font-size: 0.92rem;
+  }
+  .node.chapter.done .nb b::after {
     content: ' ✓';
     color: #8fc46a;
   }
-  .pickline {
-    font-size: 0.76rem;
-    color: var(--muted);
+  .ln {
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: #c9ccd1;
   }
-  .pickline i {
-    color: var(--text);
-    font-style: normal;
-  }
-  .bar {
-    display: block;
-    height: 4px;
-    background: #2c2e31;
-    border-radius: 2px;
-    overflow: hidden;
-  }
-  .bar i {
-    display: block;
-    height: 100%;
-    background: var(--accent);
-  }
-  .chap.done .bar i {
-    background: #8fc46a;
+  .ev {
+    font-size: 0.78rem;
+    color: #d9c27a;
   }
   .count {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     color: var(--muted);
   }
-  /* Flowchart */
-  .flow {
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid #2c2e31;
-    border-radius: 8px;
-    padding: 14px 16px 16px;
+  .node.chapter.done .bar i {
+    background: #8fc46a;
   }
-  .trunk {
-    max-width: 640px;
-    margin: 0 auto;
+  .node.step {
+    padding: 9px 11px;
+    font-size: inherit;
+    border-left: 3px solid #5a6170;
   }
-  .stage,
-  .fork,
-  .lane,
-  .finale {
-    background: #1e2024;
-    border: 1px solid #383b40;
-    border-radius: 5px;
-    padding: 8px 10px;
-    transition: opacity 0.2s;
+  .node.evidence {
+    border-style: dashed;
+    border-color: #6a5a35;
   }
-  .stitle {
-    display: inline-block;
-    color: var(--accent);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    text-decoration: none;
-    font-size: 0.86rem;
-    margin-bottom: 4px;
-  }
-  .stitle:hover {
-    text-decoration: underline;
-  }
-  .flow ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .fs {
-    position: relative;
-    padding: 3px 0 3px 14px;
-    font-size: 0.84rem;
-    line-height: 1.35;
-  }
-  .fs::before {
-    content: '';
-    position: absolute;
-    left: 2px;
-    top: 10px;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #6c7077;
-  }
-  .fs small {
-    display: block;
-    color: var(--muted);
-    font-size: 0.74rem;
-  }
-  .fs.off {
-    opacity: 0.3;
+  .node.evidence small {
+    color: #d9c27a;
   }
   .cv {
-    display: inline-block;
-    margin-right: 5px;
-    padding: 0 5px;
+    align-self: flex-start;
+    padding: 0 6px;
     border: 1px solid #6a5a35;
     border-radius: 2px;
     color: #d9c27a;
@@ -527,91 +641,86 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .down {
-    width: 2px;
-    height: 16px;
-    margin: 0 auto;
-    background: #4a4e55;
-  }
-  .dnode {
-    margin-top: 8px;
-    padding: 7px 9px;
-    border: 1px solid #6a5a35;
-    border-radius: 4px;
-    background: rgba(201, 182, 120, 0.07);
-  }
-  .dnode.inactive {
-    opacity: 0.45;
+  .node.decision {
+    border: 1px solid #8a7440;
+    background: linear-gradient(#2a2619, #201d15);
   }
   .dq {
-    display: block;
-    font-size: 0.82rem;
-    color: #d9c27a;
-    margin-bottom: 6px;
+    color: #e3d3a0;
+    font-size: 0.9rem;
+    font-weight: 600;
   }
   .opts {
     display: flex;
-    gap: 6px;
     flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 3px;
   }
   .opts button {
-    padding: 3px 10px;
-    font-size: 0.8rem;
-    border: 1px solid #45484e;
+    padding: 3px 9px;
+    font-size: 0.78rem;
+    border: 1px solid #55503f;
     border-radius: 3px;
-    background: #1a1c1f;
-    color: #cfd2d6;
+    background: #17181a;
+    color: #d7d2c2;
   }
   .opts button.on {
-    border-color: var(--accent);
-    background: rgba(201, 182, 120, 0.22);
-    color: #fff;
+    border-color: #d9c27a;
+    background: #d9c27a;
+    color: #111;
+    font-weight: 700;
   }
-  .lanes {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    align-items: stretch;
+  .node.ending {
+    border: 2px solid var(--c);
+    background: color-mix(in srgb, var(--c) 10%, #1b1d20);
+    padding: 12px 14px;
   }
-  .fork.blank {
-    background: none;
-    border: 0;
-  }
-  .via {
-    display: block;
-    font-size: 0.7rem;
+  .node.ending b {
+    color: var(--c);
+    font-size: 1.4rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
+  }
+  .node.ending i {
     color: var(--muted);
-    margin-bottom: 4px;
+    font-size: 0.82rem;
   }
-  .lane {
-    border-top: 3px solid var(--c);
-  }
-  .fork.off,
-  .lane.off {
-    opacity: 0.3;
-  }
-  .evlist {
-    margin-top: 6px !important;
-    padding-top: 6px !important;
-    border-top: 1px dashed #3a3d42;
-  }
-  .evlist li {
-    font-size: 0.74rem;
-    color: #d9c27a;
-    padding: 1px 0;
-  }
-  .evlist li::before {
-    content: '★ ';
-  }
-  .evlist a {
-    color: #e8d9a8;
-  }
-  .finale .row {
+  .node.ending label {
     display: flex;
-    gap: 26px;
-    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 0.82rem;
+  }
+  .node.ending.got {
+    background: color-mix(in srgb, var(--c) 30%, #1b1d20);
+  }
+  .tools {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tools button {
+    min-width: 36px;
+    padding: 5px 8px;
+    background: #1f2125;
+    border: 1px solid #3a3d42;
+    color: var(--text);
+  }
+  .credit {
+    position: absolute;
+    left: 14px;
+    bottom: 8px;
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--muted);
+    pointer-events: auto;
+  }
+  .credit a,
+  .src a {
+    color: var(--accent);
   }
   .echip {
     display: inline-block;
@@ -624,83 +733,27 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     background: rgba(0, 0, 0, 0.3);
-  }
-  .echip.off {
+  }  .echip.off {
     opacity: 0.4;
-  }
-  .echip.got {
+  }  .echip.got {
     background: var(--c);
     color: #111;
-  }
-  .hint {
-    margin: 12px 0 0;
-    font-size: 0.76rem;
-    color: var(--muted);
-  }
-  /* Endings */
-  .ending {
-    border: 1px solid #34363a;
-    border-bottom: 4px solid var(--c);
-    border-radius: 4px;
-    background: #1b1d20;
-    padding: 8px 10px;
-    transition: opacity 0.2s;
-  }
-  .ending.off {
-    opacity: 0.4;
-  }
-  .ending.got {
-    background: color-mix(in srgb, var(--c) 14%, #1b1d20);
-  }
-  .etop {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .etop b {
-    color: var(--c);
-    letter-spacing: 0.1em;
+  }  .kicker {
+    font-size: 0.72rem;
+    letter-spacing: 0.4em;
     text-transform: uppercase;
-  }
-  .etop label {
-    font-size: 0.76rem;
-    color: var(--muted);
-    display: flex;
-    gap: 4px;
-    align-items: center;
-  }
-  .ending i {
-    font-size: 0.78rem;
-    color: var(--muted);
-  }
-  /* Side chapters */
-  .sides {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 16px;
-  }
-  .evid {
-    list-style: none;
-    margin: 6px 2px 0;
-    padding: 0;
-    font-size: 0.76rem;
-    color: #d9c27a;
-  }
-  .loose {
-    font-size: 0.78rem;
-    color: #d9c27a;
-    margin: 12px 0 0;
-  }
-  .credit {
-    margin-top: 26px;
-    font-size: 0.74rem;
-    color: var(--muted);
-  }
-  .credit a,
-  .src a {
     color: var(--accent);
-  }
-  /* Chapter panel */
+  }  .bar {
+    display: block;
+    height: 4px;
+    background: #2c2e31;
+    border-radius: 2px;
+    overflow: hidden;
+  }  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }  /* Chapter panel */
   .scrim {
     position: fixed;
     inset: var(--header-h) 0 0 0;

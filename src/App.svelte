@@ -8,6 +8,7 @@
   import PlannerPage from './pages/PlannerPage.svelte';
   import Placeholder from './pages/Placeholder.svelte';
   import EnemiesPage from './pages/EnemiesPage.svelte';
+  import StoryPage from './pages/StoryPage.svelte';
 
   void app.load();
 
@@ -59,6 +60,8 @@
     <Placeholder title="Hideout" note="Per-station upgrade columns with item requirements. Planned." />
   {:else if section === 'enemies'}
     <EnemiesPage />
+  {:else if section === 'story'}
+    <StoryPage />
   {:else}
     <Home />
   {/if}

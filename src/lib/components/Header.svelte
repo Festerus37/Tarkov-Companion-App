@@ -8,6 +8,7 @@
 
   const NAV = [
     { id: 'quests', label: 'Quests' },
+    { id: 'story', label: 'Story' },
     { id: 'maps', label: 'Maps' },
     { id: 'planner', label: 'Raid Planner' },
     { id: 'loot', label: 'Loot' },

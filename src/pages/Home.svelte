@@ -5,6 +5,9 @@
 
 
   import RegionArt from '../lib/components/RegionArt.svelte';
+  import { loadBanners } from '../lib/api/wikiStory';
+  import { story } from '../lib/stores/story.svelte';
+  import { CHAPTERS, ENDINGS } from '../lib/story';
 
   // Tile pictures. Maps/Hideout/portraits: Escape from Tarkov Wiki (CC BY-SA),
   // item pictures: tarkov.dev. Loaded on demand; if offline, a tile falls back
@@ -71,6 +74,24 @@
   }
   let broken = $state<Record<string, boolean>>({});
   const fail = (id: string) => () => (broken = { ...broken, [id]: true });
+  // Tile pictures can fail on the very first launch (the wiki's image server
+  // is slow to answer a burst of requests). Retry twice before falling back.
+  const failSoft = (id: string) => (e: Event) => {
+    const img = e.currentTarget as HTMLImageElement;
+    const n = Number(img.dataset.tries ?? 0);
+    if (n >= 2) return fail(id)();
+    img.dataset.tries = String(n + 1);
+    const src = img.src.replace(/[?&]r=\d+$/, '');
+    setTimeout(() => (img.src = src + (src.includes('?') ? '&' : '?') + `r=${n + 1}`), 1500 * (n + 1));
+  };
+
+  // Story banner under the grid.
+  let storyBg = $state<string | undefined>();
+  $effect(() => {
+    loadBanners().then((b) => (storyBg = b['The Ticket'] ?? Object.values(b)[0])).catch(() => {});
+  });
+  const pip = (id: string) =>
+    story.chapterDone(id) ? 'done' : Object.keys(story.p.steps).some((k) => k.startsWith(id + '|')) ? 'part' : '';
 </script>
 
 <div class="scroll-page home">
@@ -125,7 +146,7 @@
           {#if broken[t.id]}
             <img src={t.fallback} alt="" />
           {:else if t.kind === 'img'}
-            <img src={t.img} alt="" referrerpolicy="no-referrer" style:object-position={t.pos} onerror={fail(t.id)} />
+            <img src={t.img} alt="" referrerpolicy="no-referrer" style:object-position={t.pos} onerror={failSoft(t.id)} />
           {:else if t.kind === 'wall'}
             <div class="wall">
               {#each WALL as w, i (w.id)}
@@ -164,6 +185,20 @@
         </a>
       {/each}
     </div>
+
+    <a class="story" href={href('story')}>
+      {#if storyBg}<img src={storyBg} alt="" referrerpolicy="no-referrer" onerror={() => (storyBg = undefined)} />{/if}
+      <div class="story-shade"></div>
+      <h2>Story</h2>
+      <div class="pips" title="Story chapters">
+        {#each CHAPTERS as c (c.id)}<i class={pip(c.id)} title={c.title}></i>{/each}
+      </div>
+      <div class="ends">
+        {#each ENDINGS as e (e.id)}
+          <span class:got={story.endingDone(e.id)} style="--c:{e.color}">{e.name}</span>
+        {/each}
+      </div>
+    </a>
 
     <p class="muted small foot">
       Data from tarkov.dev, updated {app.savedAt ? new Date(app.savedAt).toLocaleString() : 'never'}.
@@ -343,6 +378,93 @@
   .tile:hover img,
   .tile:hover .art {
     transform: scale(1.04);
+  }
+  /* Story: a slim full-width banner under the 2x3 grid. */
+  .story {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    height: 92px;
+    margin-top: 18px;
+    padding: 0 22px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: linear-gradient(90deg, #1b1d20, #24272b);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .story:hover {
+    border-color: var(--accent);
+  }
+  .story img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 40%;
+    transition: transform 0.25s ease;
+  }
+  .story:hover img {
+    transform: scale(1.03);
+  }
+  .story-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(10, 11, 12, 0.92) 0%, rgba(10, 11, 12, 0.55) 45%, rgba(10, 11, 12, 0.85) 100%);
+  }
+  .story h2,
+  .story .pips,
+  .story .ends {
+    position: relative;
+  }
+  .story h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .pips {
+    display: flex;
+    gap: 6px;
+  }
+  .pips i {
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 50%;
+  }
+  .pips i.part {
+    background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+    border-color: var(--accent);
+  }
+  .pips i.done {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .ends {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+  }
+  .ends span {
+    padding: 3px 9px;
+    border: 2px solid var(--c);
+    border-radius: 3px;
+    color: var(--c);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0.75;
+  }
+  .ends span.got {
+    background: var(--c);
+    color: #111;
+    opacity: 1;
   }
   /* Enemies: a slice of the intel wall. */
   .wall {

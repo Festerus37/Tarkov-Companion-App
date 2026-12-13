@@ -105,6 +105,10 @@
     Cart{cart.totalCount ? ` (${cart.totalCount})` : ''}
   </button>
 
+  <a class="gear" class:active={section === 'settings'} href={href('settings')} title="Settings" aria-label="Settings">
+    <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" /><path d="M8 1.2v2M8 12.8v2M1.2 8h2M12.8 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4" /></svg>
+  </a>
+
   {#if inTauri}
     <div class="winctl">
       <button title="Minimize" aria-label="Minimize" onclick={minimize}>
@@ -229,6 +233,29 @@
   .squadbtn i.me {
     box-shadow: 0 0 0 2px #121314, 0 0 0 3px var(--text);
     margin: 0 3px;
+  }
+  .gear {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--muted);
+    background: var(--panel-2);
+  }
+  .gear:hover,
+  .gear.active {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+  .gear svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
   }
   .bell {
     position: relative;

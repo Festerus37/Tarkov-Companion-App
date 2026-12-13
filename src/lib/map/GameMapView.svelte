@@ -224,7 +224,24 @@
       }
       let layer: L.Layer;
       const shape = shapeFor(m.layer);
-      if (m.badge) {
+      if (m.layer === 'pin') {
+        // Arrow in the player's colour, pointing where they looked.
+        let angle = 0;
+        if (m.ahead) {
+          const a = lmap.latLngToLayerPoint(toLatLng(m.pos));
+          const b = lmap.latLngToLayerPoint(toLatLng(m.ahead));
+          angle = (Math.atan2(b.x - a.x, a.y - b.y) * 180) / Math.PI;
+        }
+        layer = L.marker(toLatLng(m.pos), {
+          zIndexOffset: 2000,
+          icon: L.divIcon({
+            className: 'pos-pin',
+            html: `<svg viewBox="0 0 24 24" style="transform:rotate(${angle}deg)"><circle cx="12" cy="13" r="6.5" fill="${color}" stroke="#111" stroke-width="1.5"/><path d="M12 1.5 16.5 8h-9Z" fill="${color}" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>${m.label ? `<span style="color:${color}">${escapeHtml(m.label)}</span>` : ''}`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 15],
+          }),
+        });
+      } else if (m.badge) {
         layer = L.marker(toLatLng(m.pos), {
           icon: L.divIcon({
             className: 'quest-pin',
@@ -573,6 +590,31 @@
   }
   :global(.boss-name) {
     font-weight: 700;
+  }
+  :global(.pos-pin) {
+    filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8));
+  }
+  :global(.pos-pin svg) {
+    width: 28px;
+    height: 28px;
+    display: block;
+    animation: pin-pop 0.4s ease-out;
+  }
+  :global(.pos-pin span) {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-shadow: 0 0 3px #000, 0 0 3px #000;
+  }
+  @keyframes pin-pop {
+    from {
+      transform: scale(1.8);
+      opacity: 0;
+    }
   }
   :global(.sq-dots) {
     position: absolute;

@@ -6,7 +6,7 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import LocationSelect from '../lib/components/LocationSelect.svelte';
-  import { mapMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
+  import { mapMarkers, pinMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
@@ -16,7 +16,7 @@
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
-  import { posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
+  import { pinsOn, posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
 
   const ROUTE_COLOR = '#f0a030';
 
@@ -258,6 +258,7 @@
     ...spawnMarkers,
     ...cartMarkers,
     ...routeMarkers,
+    ...pinMarkers(pinsOn(gameMap?.normalizedName ?? '')),
   ]);
   const visible = $derived(
     new Set<LayerId>([
@@ -267,6 +268,7 @@
       'route-stop',
       'route-alt',
       'cart',
+      'pin',
       ...(showBtr ? (['btr'] as LayerId[]) : []),
       ...(inChain ? (['transit'] as LayerId[]) : []),
     ]),

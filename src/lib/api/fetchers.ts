@@ -217,6 +217,7 @@ function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<s
     id: m.id,
     name: tr(c.mapsEn, m.name),
     normalizedName: m.normalizedName,
+    nameId: typeof m.nameId === 'string' ? m.nameId : undefined,
     description: m.description ? tr(c.mapsEn, m.description) : null,
     wiki: m.wiki ?? null,
     raidDuration: m.raidDuration ?? null,

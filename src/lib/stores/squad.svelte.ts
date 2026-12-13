@@ -11,6 +11,7 @@ import { readJson, writeJson } from './persist';
 import { rpc, SquadError } from '../squad/api';
 import { slotColor } from '../squad/colors';
 import type { Pos } from '../api/types';
+import { eft, type Pin } from './eft.svelte';
 
 export interface SquadSession {
   squadId: string;
@@ -41,6 +42,8 @@ export interface MemberData {
   /** Missing when the player has the shared cart switched off. */
   cart?: CartItem[];
   route?: SharedRoute | null;
+  /** Last screenshot position ("you are here"). */
+  pin?: Pin | null;
 }
 
 export interface Member {
@@ -221,12 +224,14 @@ class SquadStore {
       story: story.p,
       cart: this.shareCart ? cart.items : undefined,
       route: this.myRoute,
+      pin: eft.myPin,
     };
   }
 
   schedulePush() {
     if (!this.session) return;
     if (this.#pushTimer) clearTimeout(this.#pushTimer);
+    // A new position pin goes out right away.
     this.#pushTimer = setTimeout(() => void this.push(), PUSH_DELAY_MS);
   }
 
@@ -309,7 +314,7 @@ class SquadStore {
     $effect.root(() => {
       $effect(() => {
         // Touch everything that goes into the payload.
-        void JSON.stringify([app.progress, story.p, cart.items, this.myRoute, this.shareCart]);
+        void JSON.stringify([app.progress, story.p, cart.items, this.myRoute, this.shareCart, eft.myPin]);
         void app.mode;
         this.schedulePush();
       });
@@ -346,3 +351,17 @@ export function questNeededBy(taskId: string): { color: string; name: string; me
 
 export const posTuple = (p: Pos): [number, number, number] => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10];
 export const tuplePos = (t: [number, number, number]): Pos => ({ x: t[0], y: t[1], z: t[2] });
+
+/** Fresh "you are here" pins on a map: mine and squadmates', newest first. */
+export const PIN_MAX_AGE = 45 * 60_000;
+export function pinsOn(mapNormalized: string): { id: string; name: string; color: string; pin: Pin; me: boolean }[] {
+  const now = Date.now();
+  const out: { id: string; name: string; color: string; pin: Pin; me: boolean }[] = [];
+  const mine = eft.myPin;
+  if (mine && mine.map === mapNormalized && now - mine.at < PIN_MAX_AGE) out.push({ id: 'me', name: 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
+  for (const m of squad.others) {
+    const p = m.data?.pin;
+    if (p && p.map === mapNormalized && now - p.at < PIN_MAX_AGE) out.push({ id: m.id, name: m.name, color: m.color, pin: p, me: false });
+  }
+  return out;
+}

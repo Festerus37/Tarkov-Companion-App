@@ -157,6 +157,8 @@ export interface GameMap {
   id: string;
   name: string;
   normalizedName: string;
+  /** In-game location id ("bigmap"), used by the game's logs. */
+  nameId?: string;
   description: string | null;
   wiki: string | null;
   raidDuration: number | null;

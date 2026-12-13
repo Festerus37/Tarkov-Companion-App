@@ -24,7 +24,8 @@ export type LayerId =
   | 'route-stop'
   | 'route-alt'
   | 'cart'
-  | 'btr';
+  | 'btr'
+  | 'pin';
 
 export interface LayerDef {
   id: LayerId;
@@ -53,6 +54,7 @@ export const LAYERS: LayerDef[] = [
   { id: 'lock', label: 'Locked doors', group: 'Keys', color: '#d8d8d8', defaultOn: false },
   { id: 'container', label: 'Loot containers', group: 'Loot', color: '#7a6a4f', defaultOn: false },
   { id: 'btr', label: 'BTR stops', group: 'Transport', color: '#a8c84a', defaultOn: false },
+  { id: 'pin', label: 'Position pins', group: 'Transport', color: '#e8e2cf', defaultOn: true, plannerOnly: true },
   { id: 'route-stop', label: 'Route stops', group: 'Quests', color: '#f0a030', defaultOn: true, plannerOnly: true },
   { id: 'route-alt', label: 'Other possible spots', group: 'Quests', color: '#8a6a3a', defaultOn: true, plannerOnly: true },
   { id: 'cart', label: 'Cart item spawns', group: 'Loot', color: '#e0e060', defaultOn: true, plannerOnly: true },
@@ -86,6 +88,8 @@ export interface MarkerSpec {
   anyFloor?: boolean;
   /** Squad colours drawn under a badge marker (players who still need it). */
   dots?: string[];
+  /** Position pins: a point ahead of the player, to draw the facing. */
+  ahead?: Pos;
 }
 
 const MARKET_LAYER: Record<MarketSpawnLayer, LayerId> = {
@@ -290,4 +294,22 @@ export function questMarkers(
 /** True if a quest has anything we can place on this map. */
 export function questHasMarkersOn(task: Task, mapId: string) {
   return task.objectives.some((o) => o && objectivePositions(o, mapId).length > 0);
+}
+
+/** "You are here" pins (from screenshots) as map markers. */
+export function pinMarkers(pins: { id: string; name: string; color: string; pin: { pos: Pos; ahead: Pos; at: number }; me: boolean }[]): MarkerSpec[] {
+  return pins.map((p) => {
+    const mins = Math.round((Date.now() - p.pin.at) / 60_000);
+    return {
+      id: `pin:${p.id}`,
+      layer: 'pin' as LayerId,
+      pos: p.pin.pos,
+      ahead: p.pin.ahead,
+      color: p.color,
+      title: p.name,
+      subtitle: mins < 1 ? 'just now' : `${mins} min ago`,
+      label: p.me ? undefined : p.name,
+      anyFloor: true,
+    };
+  });
 }

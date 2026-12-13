@@ -146,6 +146,47 @@ class AppState {
     this.saveProgress();
   }
 
+  // ---- changes from the game's logs (any mode, not only the one shown) ----
+
+  /** Applies an edit to a mode's progress, live if it's the mode shown. */
+  editProgress(mode: GameMode, fn: (p: Progress) => Progress) {
+    if (mode === this.mode) {
+      this.progress = fn({ ...this.progress });
+      this.saveProgress();
+    } else {
+      writeJson(progressKey(mode), fn({ ...emptyProgress(), ...readJson(progressKey(mode), {}) }));
+    }
+  }
+
+  /** Quest finished in game. With prereqs, quests it needed finished are ticked too. Returns the ids newly ticked. */
+  completeFromLog(mode: GameMode, taskId: string, prereqs: boolean): string[] {
+    const ids = new Set([taskId]);
+    if (prereqs) {
+      const walk = (id: string) => {
+        for (const r of this.tasksById.get(id)?.taskRequirements ?? []) {
+          if (r.task && r.status.includes('complete') && !ids.has(r.task.id)) {
+            ids.add(r.task.id);
+            walk(r.task.id);
+          }
+        }
+      };
+      walk(taskId);
+    }
+    let added: string[] = [];
+    this.editProgress(mode, (p) => {
+      added = [...ids].filter((id) => !p.completed.includes(id));
+      return { ...p, completed: [...p.completed, ...added], tracked: p.tracked.filter((id) => !ids.has(id)) };
+    });
+    return added;
+  }
+
+  trackFromLog(mode: GameMode, taskId: string, on: boolean) {
+    this.editProgress(mode, (p) => ({
+      ...p,
+      tracked: on ? (p.tracked.includes(taskId) || p.completed.includes(taskId) ? p.tracked : [...p.tracked, taskId]) : p.tracked.filter((id) => id !== taskId),
+    }));
+  }
+
   // ---- quest status ----
 
   /** Status of every quest, recomputed whenever data or progress changes. */

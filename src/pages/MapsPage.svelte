@@ -4,7 +4,8 @@
   import GameMapView from '../lib/map/GameMapView.svelte';
   import MapPicker from '../lib/components/MapPicker.svelte';
   import ExtractPanel from '../lib/components/ExtractPanel.svelte';
-  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, pinMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { pinsOn } from '../lib/stores/squad.svelte';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
@@ -62,7 +63,9 @@
   // Plain pings here: quest area outlines cluttered small maps (Factory). The
   // Raid Planner still draws the area of each stop on the route.
   const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet).map((m) => ({ ...m, outline: undefined })) : []);
-  const markers = $derived([...baseMarkers, ...qMarkers]);
+  const pins = $derived(gameMap ? pinMarkers(pinsOn(gameMap.normalizedName)) : []);
+  const markers = $derived([...baseMarkers, ...qMarkers, ...pins]);
+  const shown = $derived(new Set<LayerId>([...visible, 'pin']));
   const counts = $derived.by(() => {
     const c: Partial<Record<LayerId, number>> = {};
     for (const m of markers) c[m.layer] = (c[m.layer] ?? 0) + 1;
@@ -126,7 +129,7 @@
         map={gameMap}
         {config}
         {markers}
-        {visible}
+        visible={shown}
         {focus}
         selected={selected?.id ?? null}
         onMarkerClick={(m) => (selected = selected?.id === m.id ? null : m)}

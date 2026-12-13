@@ -228,7 +228,7 @@
         layer = L.marker(toLatLng(m.pos), {
           icon: L.divIcon({
             className: 'quest-pin',
-            html: `<span style="background:${color}">${escapeHtml(m.badge)}</span>`,
+            html: `<span style="background:${color}">${escapeHtml(m.badge)}</span>${m.dots?.length ? `<em class="sq-dots">${m.dots.map((c) => `<i style="background:${c}"></i>`).join('')}</em>` : ''}`,
             iconSize: [26, 26],
             iconAnchor: [13, 13],
           }),
@@ -573,6 +573,21 @@
   }
   :global(.boss-name) {
     font-weight: 700;
+  }
+  :global(.sq-dots) {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translate(-50%, 2px);
+    display: flex;
+    gap: 2px;
+    pointer-events: none;
+  }
+  :global(.sq-dots i) {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #000;
   }
   :global(.fl-badge) {
     position: absolute;

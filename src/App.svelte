@@ -9,8 +9,11 @@
   import Placeholder from './pages/Placeholder.svelte';
   import EnemiesPage from './pages/EnemiesPage.svelte';
   import StoryPage from './pages/StoryPage.svelte';
+  import SquadPage from './pages/SquadPage.svelte';
+  import { squad } from './lib/stores/squad.svelte';
 
   void app.load();
+  squad.start();
 
   // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
   $effect(() => {
@@ -48,6 +51,8 @@
         <p class="muted small">The first load can take up to a minute. After that it's cached on this PC.</p>
       {/if}
     </div>
+  {:else if section === 'squad'}
+    <SquadPage />
   {:else if section === 'maps'}
     <MapsPage />
   {:else if section === 'quests'}

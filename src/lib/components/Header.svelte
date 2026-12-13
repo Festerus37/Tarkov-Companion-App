@@ -5,6 +5,7 @@
   import BookmarksMenu from './BookmarksMenu.svelte';
   import SearchBox from './SearchBox.svelte';
   import CartPanel from './CartPanel.svelte';
+  import { squad } from '../stores/squad.svelte';
 
   const NAV = [
     { id: 'quests', label: 'Quests' },
@@ -16,7 +17,13 @@
     { id: 'enemies', label: 'Enemies' },
   ];
 
-  let menu = $state<'bookmarks' | 'cart' | null>(null);
+  let menu = $state<'bookmarks' | 'cart' | 'bell' | null>(null);
+  function openBell() {
+    menu = menu === 'bell' ? null : 'bell';
+    if (menu === 'bell') squad.markSeen();
+  }
+  const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const cartEvents = $derived(squad.events.filter((e) => e.kind === 'cart' && e.memberId !== squad.session?.memberId).slice().reverse());
 
   // The app draws its own title bar (tauri.conf.json: decorations false), so
   // this header doubles as it: drag on empty space, window buttons on the right.
@@ -64,6 +71,35 @@
       <BookmarksMenu onclose={() => (menu = null)} />
     {/if}
   </div>
+
+  <a class="squadbtn" class:active={section === 'squad'} href={href('squad')} title="Squad">
+    {#if squad.session}
+      {#each squad.members as m (m.id)}<i style="background:{m.color}" class:me={m.id === squad.session.memberId}></i>{/each}
+      {#if !squad.members.length}<i style="background:{squad.color}" class="me"></i>{/if}
+    {:else}Squad{/if}
+  </a>
+
+  {#if squad.session}
+    <div class="menu-anchor">
+      <button class="bell" class:open={menu === 'bell'} onclick={openBell} title="Squad cart alerts" aria-label="Squad cart alerts">
+        <svg viewBox="0 0 16 16"><path d="M8 1.5a4 4 0 0 0-4 4v3L2.5 11h11L12 8.5v-3a4 4 0 0 0-4-4ZM6.5 13a1.5 1.5 0 0 0 3 0" /></svg>
+        {#if squad.unread}<b>{squad.unread}</b>{/if}
+      </button>
+      {#if menu === 'bell'}
+        <div class="bellmenu">
+          {#each cartEvents as e (e.id)}
+            {@const m = squad.memberById(e.memberId)}
+            <div class="ev">
+              <i style="background:{m?.color ?? '#666'}"></i>
+              <div><strong>{m?.name ?? 'Someone'}</strong> added {e.body}<small>{when(e.at)}</small></div>
+            </div>
+          {:else}
+            <p class="muted">Nothing yet.</p>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   <button onclick={() => (menu = menu === 'cart' ? null : 'cart')} class:open={menu === 'cart'}>
     Cart{cart.totalCount ? ` (${cart.totalCount})` : ''}
@@ -167,6 +203,97 @@
   }
   button.open {
     border-color: var(--accent);
+  }
+  .squadbtn {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--text);
+    text-decoration: none;
+    background: var(--panel-2);
+  }
+  .squadbtn.active {
+    border-color: var(--accent);
+  }
+  .squadbtn i,
+  .ev i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .squadbtn i.me {
+    box-shadow: 0 0 0 2px #121314, 0 0 0 3px var(--text);
+    margin: 0 3px;
+  }
+  .bell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 30px;
+    padding: 0;
+  }
+  .bell svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linejoin: round;
+  }
+  .bell b {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background: var(--bad);
+    color: #fff;
+    font-size: 0.65rem;
+    display: grid;
+    place-items: center;
+    padding: 0 3px;
+  }
+  .bellmenu {
+    position: absolute;
+    right: 0;
+    top: 38px;
+    width: 340px;
+    max-height: 420px;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    padding: 6px;
+  }
+  .bellmenu p {
+    margin: 8px;
+  }
+  .ev {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.85rem;
+  }
+  .ev:last-child {
+    border-bottom: none;
+  }
+  .ev i {
+    margin-top: 4px;
+  }
+  .ev small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.72rem;
   }
   .winctl {
     display: flex;

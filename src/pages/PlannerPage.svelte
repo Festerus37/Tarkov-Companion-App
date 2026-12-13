@@ -16,6 +16,7 @@
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
+  import { posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
 
   const ROUTE_COLOR = '#f0a030';
 
@@ -81,25 +82,52 @@
   }
   function legHref(m: { normalizedName: string }, i: number) {
     const keep: Record<string, string> = {};
-    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr']) if (q[k]) keep[k] = q[k];
+    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (q[k]) keep[k] = q[k];
     if (i === 0 && q.spawn && legIndex === 0) keep.spawn = q.spawn;
     const qs = new URLSearchParams(keep).toString();
     return href('planner', m.normalizedName) + (qs ? `?${qs}` : '');
   }
   const legStops = (m: (typeof pickable)[number]) => {
     const ts = tracked.filter((t) => questRelevantOn(t, m) && !skipped.has(t.id));
-    const inp = buildPlannerInput(ts, m, app.objectiveSet);
+    const inp = buildPlannerInput(ts, m, doneSet);
     return inp.groups.length + inp.anywhere.length;
   };
   const leftOut = $derived(
     inChain ? pickable.filter((m) => !chain.some((c) => c.id === m.id) && tracked.some((t) => questRelevantOn(t, m))) : [],
   );
 
+  // ---- squad modes: solo, info (everyone's routes), squad (one route for all) ----
+  const sqMode = $derived<'solo' | 'info' | 'squad'>(squad.session && (q.sq === 'info' || q.sq === 'squad') ? q.sq : 'solo');
+  /** Who still needs a quest: me (tracked, not done) and squadmates. */
+  function needers(taskId: string) {
+    const out: { color: string; name: string; done: (objectiveId: string) => boolean }[] = [];
+    if (app.trackedSet.has(taskId) && !app.completedSet.has(taskId)) out.push({ color: squad.color, name: 'You', done: (o) => app.objectiveSet.has(o) });
+    for (const m of squad.others) if (m.tracked.has(taskId) && !m.completed.has(taskId)) out.push({ color: m.color, name: m.name, done: (o) => m.objectives.has(o) });
+    return out;
+  }
+  const squadTaskIds = $derived([...new Set([...app.progress.tracked, ...squad.others.flatMap((m) => m.data?.tracked ?? [])])].filter((id) => needers(id).length));
+  // In squad mode an objective is only skipped once everyone who needs the quest has done it.
+  const doneSet = $derived.by(() => {
+    if (sqMode !== 'squad') return app.objectiveSet;
+    const out = new Set<string>();
+    for (const id of squadTaskIds) {
+      const ns = needers(id);
+      for (const o of app.tasksById.get(id)?.objectives ?? []) if (o && ns.every((n) => n.done(o.id))) out.add(o.id);
+    }
+    return out;
+  });
+  const objectiveDots = (taskId: string, objectiveId: string) =>
+    squad.session ? needers(taskId).filter((n) => !n.done(objectiveId)).map((n) => n.color) : undefined;
+
   // ---- inputs ----
-  const tracked = $derived((app.progress.tracked.map((id) => app.tasksById.get(id)).filter(Boolean) as Task[]).filter((t) => app.questStatus(t) !== 'completed'));
+  const tracked = $derived(
+    sqMode === 'squad'
+      ? (squadTaskIds.map((id) => app.tasksById.get(id)).filter(Boolean) as Task[])
+      : (app.progress.tracked.map((id) => app.tasksById.get(id)).filter(Boolean) as Task[]).filter((t) => app.questStatus(t) !== 'completed'),
+  );
   const trackedHere = $derived(gameMap ? tracked.filter((t) => questRelevantOn(t, gameMap)) : []);
   const active = $derived(trackedHere.filter((t) => !skipped.has(t.id)));
-  const input = $derived(gameMap ? buildPlannerInput(active, gameMap, app.objectiveSet) : null);
+  const input = $derived(gameMap ? buildPlannerInput(active, gameMap, doneSet) : null);
 
   const baseMarkers = $derived(gameMap ? mapMarkers(gameMap) : []);
   // Individual PMC spawn points merged into named areas (see planner/spawns.ts).
@@ -131,10 +159,25 @@
   const lines = $derived.by((): MapLine[] => {
     if (!plan) return [];
     const pts = [...(plan.start ? [plan.start] : []), ...plan.stops.map((s) => s.pos)];
-    const out: MapLine[] = [{ points: pts, color: ROUTE_COLOR }];
+    const out: MapLine[] = [];
+    // Info mode: squadmates' latest planned routes on this map, in their colours.
+    if (sqMode === 'info' && gameMap) {
+      for (const m of squad.others) {
+        const r = m.data?.route;
+        if (r && r.map === gameMap.normalizedName && r.pts.length > 1) out.push({ points: r.pts.map(tuplePos), color: m.color, weight: 3 });
+      }
+    }
+    out.push({ points: pts, color: sqMode === 'info' ? squad.color : ROUTE_COLOR });
     const last = pts[pts.length - 1];
     if (plan.exit && last) out.push({ points: [last, plan.exit.pos], color: '#5fd35f', dashed: true });
     return out;
+  });
+
+  // Share my route with the squad (Info mode on their side).
+  $effect(() => {
+    if (!squad.session) return;
+    const pts = plan ? [...(plan.start ? [plan.start] : []), ...plan.stops.map((s) => s.pos), ...(plan.exit ? [plan.exit.pos] : [])] : [];
+    squad.myRoute = gameMap && pts.length > 1 ? { map: gameMap.normalizedName, pts: pts.map(posTuple) } : null;
   });
 
   let looseLoot = $state<LooseLoot | null>(null);
@@ -181,6 +224,7 @@
         taskId: first.group.taskId,
         objectiveId: first.group.objectiveId,
         badge: String(i + 1),
+        dots: objectiveDots(first.group.taskId, first.group.objectiveId),
       });
     });
     if (showAlts) {
@@ -373,6 +417,22 @@
         {/if}
       </div>
 
+      {#if squad.session}
+        <div class="sqmode" role="group" aria-label="Squad mode">
+          {#each [['solo', 'Solo'], ['info', 'Info'], ['squad', 'Squad']] as [id, label] (id)}
+            <button class:on={sqMode === id} onclick={() => setQuery({ sq: id === 'solo' ? null : id })}>{label}</button>
+          {/each}
+        </div>
+        {#if sqMode === 'info'}
+          <div class="legend">
+            <span style="--c:{squad.color}"><i></i>You</span>
+            {#each squad.others as m (m.id)}
+              <span style="--c:{m.color}" class:none={m.data?.route?.map !== gameMap.normalizedName}><i></i>{m.name}</span>
+            {/each}
+          </div>
+        {/if}
+      {/if}
+
       <h4>1. Quests this raid</h4>
       {#if trackedHere.length === 0}
         <p class="muted small">No tracked quests on {gameMap.name}. <a href={href('quests')}>Track quests</a> to plan a route.</p>
@@ -381,6 +441,7 @@
         <label class="check">
           <input type="checkbox" checked={!skipped.has(t.id)} onchange={() => toggleSkip(t.id)} />
           <span>{t.name}</span>
+          {#if squad.session}<span class="nd">{#each needers(t.id) as n (n.name)}<i style="background:{n.color}" title={n.name}></i>{/each}</span>{/if}
           <span class="muted small">{t.trader.name}</span>
         </label>
       {/each}
@@ -726,5 +787,58 @@
   .struck {
     text-decoration: line-through;
     color: var(--muted);
+  }
+  .sqmode {
+    display: flex;
+    margin: 4px 0 8px;
+  }
+  .sqmode button {
+    flex: 1;
+    border-radius: 0;
+    padding: 4px 0;
+  }
+  .sqmode button:first-child {
+    border-radius: 4px 0 0 4px;
+  }
+  .sqmode button:last-child {
+    border-radius: 0 4px 4px 0;
+  }
+  .sqmode button + button {
+    margin-left: -1px;
+  }
+  .sqmode button.on {
+    background: var(--accent);
+    color: #111;
+    border-color: var(--accent);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 0.8rem;
+    margin-bottom: 6px;
+  }
+  .legend span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--c);
+  }
+  .legend span.none {
+    opacity: 0.4;
+  }
+  .legend i {
+    width: 14px;
+    height: 3px;
+    background: var(--c);
+  }
+  .nd {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .nd i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
 </style>

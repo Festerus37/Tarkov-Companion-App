@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SquadDots from '../lib/components/SquadDots.svelte';
+  import { squad } from '../lib/stores/squad.svelte';
   // Quest info page (wiki-style): objectives, rewards, dialogue and guide.
   // Quest data comes from tarkov.dev; dialogue, guide text and pictures from
   // the EFT wiki (loaded on demand). The full map view is at #/quests/<id>/map.
@@ -166,7 +168,7 @@
           <li class:done>
             <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title="Objective done" />
             <div class="obj">
-              <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span>
+              <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span><SquadDots taskId={task.id} objectiveId={o.id} />
               {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title="Show on map">⌖ map</a>{/if}
               {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
                 <div class="muted small">Quest item: {o.questItem.name}</div>
@@ -196,7 +198,7 @@
           <li class:done>
             <input type="checkbox" checked={done} onchange={() => app.toggleObjective(o.id)} title="Objective done" />
             <div class="obj">
-              <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span>
+              <span class="desc">{o.description}{o.optional ? ' (optional)' : ''}</span><SquadDots taskId={task.id} objectiveId={o.id} />
               {#if hasSpot(o)}<a class="pin" href={mapHref(o.id)} title="Show on map">⌖ map</a>{/if}
               {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
                 <div class="muted small">Quest item: {o.questItem.name}</div>
@@ -328,6 +330,15 @@
               <br /><span class="muted small" title="The wiki and tarkov.dev disagree; the wiki's value is shown">tarkov.dev says LL{loyalty.devLevel}</span>
             {/if}
           </dd>
+          {#if squad.others.length}
+            <dt>Squad</dt>
+            <dd class="sq">
+              {#each squad.others as m (m.id)}
+                <span style="color:{m.color}">● {m.name}</span>
+                <span class="muted small">{m.completed.has(task.id) ? 'done' : m.tracked.has(task.id) ? 'tracking' : '–'}</span><br />
+              {/each}
+            </dd>
+          {/if}
           {#if task.kappaRequired || task.lightkeeperRequired}
             <dt>Needed for</dt>
             <dd>{[task.kappaRequired && 'Kappa', task.lightkeeperRequired && 'Lightkeeper'].filter(Boolean).join(', ')}</dd>

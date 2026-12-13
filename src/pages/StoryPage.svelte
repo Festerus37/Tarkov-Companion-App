@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { squad } from '../lib/stores/squad.svelte';
+  import type { StoryProgress } from '../lib/stores/story.svelte';
   // Story: every chapter, fork and ending on one big canvas that pans and
   // zooms like the maps (layout in src/lib/storyGraph.ts). Clicking a chapter
   // opens its full step list from the wiki, with ticks.
@@ -45,13 +47,18 @@
   const active = (d: Decision) => !d.after || choices[d.after.decision] === d.after.option;
 
   // Progress = ticked required steps / required steps (whole chapter if marked done).
-  function progress(c: Chapter): { done: number; total: number; pct: number } {
+  function progress(c: Chapter, sp: StoryProgress = story.p): { done: number; total: number; pct: number } {
     const steps = (wiki[c.id]?.lines ?? []).filter((l) => l.kind === 'step' && !l.optional && !dimmedKeys(c.id).has(l.key));
     const total = steps.length;
-    if (story.chapterDone(c.id)) return { done: total, total, pct: 100 };
-    const done = steps.filter((l) => l.kind === 'step' && story.stepDone(l.key)).length;
+    if (sp.chapters[c.id]) return { done: total, total, pct: 100 };
+    const done = steps.filter((l) => l.kind === 'step' && sp.steps[l.key]).length;
     return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
   }
+
+  // Squadmates' story progress, as coloured dots on the boxes.
+  const mates = $derived(squad.others.filter((m) => m.data?.story).map((m) => ({ name: m.name, color: m.color, p: m.data!.story! })));
+  const chapterDots = (c: Chapter) =>
+    mates.map((m) => ({ ...m, pct: progress(c, m.p).pct })).filter((m) => m.pct > 0);
 
   // Which lines don't apply to the choices made (shown faded, left out of progress).
   function dimmed(lines: StoryLine[]): boolean[] {
@@ -317,6 +324,9 @@
               {#if n.sub}<span class="ev">{n.sub}</span>{/if}
               <span class="bar"><i style="width:{pr.pct}%"></i></span>
               <span class="count">{pr.pct === 100 ? 'Complete' : pr.total ? `${pr.done}/${pr.total} steps · open` : 'Open chapter'}</span>
+              {#if mates.length}
+                <span class="sqd">{#each chapterDots(c) as m (m.name)}<i class:done={m.pct === 100} style="--c:{m.color}" title="{m.name}: {m.pct}%"></i>{/each}</span>
+              {/if}
             </div>
           </a>
         {:else if n.kind === 'decision' && n.decision}
@@ -326,7 +336,9 @@
             {#if n.sub}<small>{n.sub}</small>{/if}
             <div class="opts">
               {#each d.options as o (o.id)}
-                <button class:on={isPicked(d, o.id)} onclick={() => pick(d, o.id)} disabled={!active(d)} title={o.effect}>{o.label}</button>
+                <button class:on={isPicked(d, o.id)} onclick={() => pick(d, o.id)} disabled={!active(d)} title={o.effect}>
+                  {o.label}{#each mates.filter((m) => m.p.choices[d.id] === o.id) as m (m.name)}<i class="pd" style="background:{m.color}" title={m.name}></i>{/each}
+                </button>
               {/each}
             </div>
           </div>
@@ -336,6 +348,9 @@
             <b>{e.name}</b>
             <i>{e.subtitle}</i>
             <label><input type="checkbox" checked={story.endingDone(e.id)} onchange={() => story.toggleEnding(e.id)} /> Reached</label>
+            {#if mates.some((m) => m.p.endings[e.id])}
+              <span class="sqd">{#each mates.filter((m) => m.p.endings[e.id]) as m (m.name)}<i class="done" style="--c:{m.color}" title="{m.name} reached it"></i>{/each}</span>
+            {/if}
           </div>
         {:else}
           <div class="node {n.kind}" class:off style="left:{n.x}px;top:{n.y}px;width:{W(n)}px" use:measure={n.id}>
@@ -927,4 +942,27 @@
     color: var(--muted);
   }
 
+  .sqd {
+    display: flex;
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .sqd i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--c);
+    box-sizing: border-box;
+  }
+  .sqd i.done {
+    background: var(--c);
+  }
+  .pd {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
 </style>

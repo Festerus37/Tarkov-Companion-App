@@ -6,7 +6,7 @@ import { app } from './app.svelte';
 import { readJson, writeJson } from './persist';
 import type { EndingId } from '../story';
 
-interface StoryProgress {
+export interface StoryProgress {
   steps: Record<string, true>;
   /** Chapters marked done as a whole. */
   chapters: Record<string, true>;

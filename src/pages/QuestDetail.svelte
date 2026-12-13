@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SquadDots from '../lib/components/SquadDots.svelte';
   import { findMapConfig } from '../lib/api/tarkovdev';
   import type { ItemRef, Objective, Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
@@ -140,6 +141,7 @@
             <button class="desc" onclick={() => focusObjective(o)} disabled={!objectiveHasLocation(o)}>
               {o.description}{o.optional ? ' (optional)' : ''}
               {#if objectiveHasLocation(o)}<span class="pin" title="Show on map">⌖</span>{/if}
+              <SquadDots taskId={task.id} objectiveId={o.id} />
             </button>
             {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
               <div class="muted small">Quest item: {o.questItem.name}</div>

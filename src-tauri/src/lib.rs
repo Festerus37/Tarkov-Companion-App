@@ -6,11 +6,20 @@
 //
 // Planned native pieces (all read-only, never game memory/network):
 //   - log reader: watch the Tarkov "Logs" folder for quest/raid events
-//   - squad sync client (Supabase)
 
 use std::time::Duration;
 
-const ALLOWED_HOSTS: &[&str] = &["json.tarkov.dev", "api.tarkov.dev", "assets.tarkov.dev", "raw.githubusercontent.com", "escapefromtarkov.fandom.com"];
+const ALLOWED_HOSTS: &[&str] = &[
+    "json.tarkov.dev",
+    "api.tarkov.dev",
+    "assets.tarkov.dev",
+    "raw.githubusercontent.com",
+    "escapefromtarkov.fandom.com",
+    // Squad sync (Supabase, public "publishable" key only).
+    "yimfbtjzbzhvmokfppeb.supabase.co",
+];
+/// Request headers the webview may set (Supabase needs its public key in `apikey`).
+const ALLOWED_HEADERS: &[&str] = &["apikey"];
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
@@ -26,14 +35,18 @@ fn client() -> &'static reqwest::Client {
 
 /// GET (no body) or POST (JSON body) a URL on an allowed host; returns the response text.
 #[tauri::command]
-async fn http_request(url: String, body: Option<String>) -> Result<String, String> {
+async fn http_request(
+    url: String,
+    body: Option<String>,
+    headers: Option<std::collections::HashMap<String, String>>,
+) -> Result<String, String> {
     let parsed = reqwest::Url::parse(&url).map_err(|e| format!("bad URL {url}: {e}"))?;
     let host = parsed.host_str().unwrap_or_default().to_string();
     if parsed.scheme() != "https" || !ALLOWED_HOSTS.contains(&host.as_str()) {
         return Err(format!("host not allowed: {host}"));
     }
 
-    let req = match body {
+    let mut req = match body {
         Some(b) => client()
             .post(parsed)
             .header("Content-Type", "application/json")
@@ -41,6 +54,11 @@ async fn http_request(url: String, body: Option<String>) -> Result<String, Strin
             .body(b),
         None => client().get(parsed),
     };
+    for (k, v) in headers.unwrap_or_default() {
+        if ALLOWED_HEADERS.contains(&k.to_ascii_lowercase().as_str()) {
+            req = req.header(k, v);
+        }
+    }
     let res = req.send().await.map_err(|e| format!("{host}: {}", describe(&e)))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| format!("{host}: reading response failed: {e}"))?;
@@ -80,7 +98,7 @@ mod tests {
 
     #[test]
     fn rejects_other_hosts() {
-        let r = tauri::async_runtime::block_on(http_request("https://example.com/".into(), None));
+        let r = tauri::async_runtime::block_on(http_request("https://example.com/".into(), None, None));
         assert!(r.unwrap_err().contains("not allowed"));
     }
 
@@ -90,6 +108,7 @@ mod tests {
     fn fetches_map_config() {
         let r = tauri::async_runtime::block_on(http_request(
             "https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json".into(),
+            None,
             None,
         ));
         assert!(r.unwrap().contains("svgPath"));

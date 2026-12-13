@@ -4,6 +4,7 @@
   import { app, questLoyalty, questMaps, type QuestStatus } from '../lib/stores/app.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import type { Task } from '../lib/api/types';
+  import { questDots, questNeededBy, squad } from '../lib/stores/squad.svelte';
 
   const questId = $derived(router.route.parts[1]);
   // #/quests/<id> is the info page, #/quests/<id>/map the full map view.
@@ -12,7 +13,7 @@
 
   // List filters (kept in memory for the session; bookmarks can add URL filters later).
   let q = $state('');
-  let status = $state<QuestStatus | 'tracked' | 'any'>('available');
+  let status = $state<QuestStatus | 'tracked' | 'shared' | 'any'>('available');
   let trader = $state('');
   let map = $state('');
   let kappaOnly = $state(false);
@@ -27,7 +28,9 @@
     return (app.data?.tasks ?? [])
       .filter((t) => {
         const st = app.questStatus(t);
-        if (status === 'tracked' ? !app.trackedSet.has(t.id) : status !== 'any' && st !== status) return false;
+        if (status === 'shared') {
+          if (questNeededBy(t.id).length < 2) return false;
+        } else if (status === 'tracked' ? !app.trackedSet.has(t.id) : status !== 'any' && st !== status) return false;
         if (trader && t.trader.name !== trader) return false;
         if (map && !questMaps(t).includes(map)) return false;
         if (kappaOnly && !t.kappaRequired) return false;
@@ -64,6 +67,7 @@
       <select bind:value={status}>
         <option value="available">Available</option>
         <option value="tracked">Tracked</option>
+        {#if squad.session}<option value="shared">Shared with squad</option>{/if}
         <option value="locked">Locked</option>
         <option value="completed">Completed</option>
         <option value="any">All</option>
@@ -82,7 +86,7 @@
 
     <table>
       <thead>
-        <tr><th>Quest</th><th>Trader</th><th title="Trader loyalty level needed to get the quest">Loyalty</th><th>Maps</th><th>Lvl</th><th>Status</th><th></th></tr>
+        <tr><th>Quest</th><th>Trader</th><th title="Trader loyalty level needed to get the quest">Loyalty</th><th>Maps</th><th>Lvl</th><th>Status</th>{#if squad.session}<th>Squad</th>{/if}<th></th></tr>
       </thead>
       <tbody>
         {#each filtered as t (t.id)}
@@ -98,6 +102,13 @@
             <td class="muted">{questMaps(t).map((m) => app.mapsByName.get(m)?.name ?? m).join(', ') || 'Any'}</td>
             <td class="muted">{t.minPlayerLevel ?? ''}</td>
             <td><span class="tag {STATUS_TAG[st]}">{st}</span></td>
+            {#if squad.session}
+              <td class="dots">
+                {#each questDots(t.id) as d (d.name + d.color)}
+                  <i class:done={d.done} style="--c:{d.color}" title="{d.name}: {d.done ? 'completed' : 'tracking'}"></i>
+                {/each}
+              </td>
+            {/if}
             <td class="actions">
               {#if st !== 'completed'}
                 <button class="track" class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
@@ -153,6 +164,22 @@
   .track {
     padding: 2px 8px;
     font-size: 0.8rem;
+  }
+  .dots {
+    white-space: nowrap;
+  }
+  .dots i {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    margin-right: 3px;
+    border-radius: 50%;
+    border: 2px solid var(--c);
+    box-sizing: border-box;
+    vertical-align: middle;
+  }
+  .dots i.done {
+    background: var(--c);
   }
   .actions {
     white-space: nowrap;

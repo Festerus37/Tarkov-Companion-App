@@ -84,6 +84,8 @@ export interface MarkerSpec {
   label?: string;
   /** Height unknown (market gave x/z only): never fade it as "another floor". */
   anyFloor?: boolean;
+  /** Squad colours drawn under a badge marker (players who still need it). */
+  dots?: string[];
 }
 
 const MARKET_LAYER: Record<MarketSpawnLayer, LayerId> = {

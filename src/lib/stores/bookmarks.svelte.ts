@@ -48,6 +48,8 @@ class Bookmarks {
 class Cart {
   items = $state<CartItem[]>(readJson('cart', []));
   totalCount = $derived(this.items.length);
+  /** Set by squad sync to send the "added to cart" alert. */
+  onAdd: ((c: CartItem, count: number) => void) | null = null;
 
   add(item: ItemRef, count: number, foundInRaid: boolean, source: string) {
     const existing = this.items.find((c) => c.item.id === item.id && c.foundInRaid === foundInRaid);
@@ -56,8 +58,11 @@ class Cart {
       existing.count += count;
       existing.sources = [...existing.sources, source];
       this.items = [...this.items];
+      this.onAdd?.(existing, count);
     } else {
-      this.items = [...this.items, { item, count, foundInRaid, sources: [source] }];
+      const c = { item, count, foundInRaid, sources: [source] };
+      this.items = [...this.items, c];
+      this.onAdd?.(c, count);
     }
     writeJson('cart', this.items);
   }

@@ -172,6 +172,28 @@ export interface GameMap {
   lootContainers: LootContainerPos[] | null;
   /** Where the BTR (Woods, Streets) stops for passengers and deliveries. */
   btrStops?: { name: string; position: Pos }[];
+  /** Minefields, sniper zones, radiation… */
+  hazards?: { name: string; type: string; position: Pos; outline: Pos[] | null }[];
+  /** Levers, power switches, buttons. */
+  switches?: { name: string; position: Pos }[];
+  /** Mounted machine guns and grenade launchers. */
+  stationary?: { name: string; position: Pos }[];
+}
+
+export interface HideoutLevel {
+  level: number;
+  items: { item: ItemRef; count: number; fir: boolean }[];
+  stations: { id: string; level: number }[];
+  traders: { name: string; level: number }[];
+  skills: { name: string; level: number }[];
+  /** Seconds. */
+  time: number;
+}
+export interface HideoutStation {
+  id: string;
+  name: string;
+  normalizedName: string;
+  levels: HideoutLevel[];
 }
 
 export interface GameData {
@@ -179,4 +201,6 @@ export interface GameData {
   /** Enemy types by tarkov.dev id (bossKilla…). */
   mobs?: Record<string, Mob>;
   tasks: Task[];
+  /** Missing in the bundled snapshot. */
+  hideout?: HideoutStation[];
 }

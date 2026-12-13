@@ -12,6 +12,7 @@ import { rpc, SquadError } from '../squad/api';
 import { slotColor } from '../squad/colors';
 import type { Pos } from '../api/types';
 import { eft, type Pin } from './eft.svelte';
+import { hideout } from './hideout.svelte';
 
 export interface SquadSession {
   squadId: string;
@@ -38,12 +39,15 @@ export interface MemberData {
   completed: string[];
   objectives: string[];
   tracked: string[];
+  started?: string[];
   story?: StoryProgress;
   /** Missing when the player has the shared cart switched off. */
   cart?: CartItem[];
   route?: SharedRoute | null;
   /** Last screenshot position ("you are here"). */
   pin?: Pin | null;
+  /** Built level per hideout station. */
+  hideout?: Record<string, number>;
 }
 
 export interface Member {
@@ -56,6 +60,7 @@ export interface Member {
   completed: Set<string>;
   objectives: Set<string>;
   tracked: Set<string>;
+  started: Set<string>;
 }
 
 export interface SquadEvent {
@@ -86,6 +91,7 @@ const toMember = (m: { id: string; slot: number; name: string; last_seen: string
   completed: new Set(data?.completed ?? []),
   objectives: new Set(data?.objectives ?? []),
   tracked: new Set(data?.tracked ?? []),
+  started: new Set(data?.started ?? []),
 });
 
 class SquadStore {
@@ -221,10 +227,12 @@ class SquadStore {
       completed: p.completed,
       objectives: p.objectives,
       tracked: p.tracked,
+      started: p.started ?? [],
       story: story.p,
       cart: this.shareCart ? cart.items : undefined,
       route: this.myRoute,
       pin: eft.myPin,
+      hideout: hideout.built,
     };
   }
 
@@ -314,7 +322,7 @@ class SquadStore {
     $effect.root(() => {
       $effect(() => {
         // Touch everything that goes into the payload.
-        void JSON.stringify([app.progress, story.p, cart.items, this.myRoute, this.shareCart, eft.myPin]);
+        void JSON.stringify([app.progress, story.p, cart.items, this.myRoute, this.shareCart, eft.myPin, hideout.built]);
         void app.mode;
         this.schedulePush();
       });
@@ -334,6 +342,38 @@ class SquadStore {
 export const squad = new SquadStore();
 
 // ---- helpers for pages ----
+
+/** Me + squadmates, with what each is working on. Solo: just me. */
+export interface Person {
+  id: string;
+  name: string;
+  color: string;
+  me: boolean;
+  /** Quest not finished and started (log) or tracked. */
+  active: (taskId: string) => boolean;
+  hideout: Record<string, number>;
+}
+export function people(): Person[] {
+  const me: Person = {
+    id: 'me',
+    name: 'You',
+    color: squad.session ? squad.color : '#e8e2cf',
+    me: true,
+    active: (t) => !app.completedSet.has(t) && (app.startedSet.has(t) || app.trackedSet.has(t)),
+    hideout: hideout.built,
+  };
+  return [
+    me,
+    ...squad.others.map((m) => ({
+      id: m.id,
+      name: m.name,
+      color: m.color,
+      me: false,
+      active: (t: string) => !m.completed.has(t) && (m.started.has(t) || m.tracked.has(t)),
+      hideout: m.data?.hideout ?? {},
+    })),
+  ];
+}
 
 /** Squadmates (not me) who have completed a quest / tracked it, for coloured ticks. */
 export function questDots(taskId: string): { color: string; name: string; done: boolean }[] {
@@ -358,7 +398,7 @@ export function pinsOn(mapNormalized: string): { id: string; name: string; color
   const now = Date.now();
   const out: { id: string; name: string; color: string; pin: Pin; me: boolean }[] = [];
   const mine = eft.myPin;
-  if (mine && mine.map === mapNormalized && now - mine.at < PIN_MAX_AGE) out.push({ id: 'me', name: 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
+  if (mine && mine.map === mapNormalized && now - mine.at < PIN_MAX_AGE) out.push({ id: 'me', name: app.progress.name || 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
   for (const m of squad.others) {
     const p = m.data?.pin;
     if (p && p.map === mapNormalized && now - p.at < PIN_MAX_AGE) out.push({ id: m.id, name: m.name, color: m.color, pin: p, me: false });

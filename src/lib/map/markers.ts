@@ -20,6 +20,16 @@ export type LayerId =
   | 'spawn-bd'
   | 'lock'
   | 'container'
+  | 'cont-stash'
+  | 'cont-weapon'
+  | 'cont-tech'
+  | 'cont-med'
+  | 'cont-safe'
+  | 'cont-food'
+  | 'loot-loose'
+  | 'hazard'
+  | 'switch'
+  | 'stationary'
   | 'quest'
   | 'route-stop'
   | 'route-alt'
@@ -30,7 +40,7 @@ export type LayerId =
 export interface LayerDef {
   id: LayerId;
   label: string;
-  group: 'Extractions' | 'Spawns' | 'Quests' | 'Keys' | 'Loot' | 'Transport';
+  group: 'Extractions' | 'Spawns' | 'Quests' | 'Keys' | 'Loot' | 'Usable' | 'Hazards' | 'Transport';
   color: string;
   defaultOn: boolean;
   /** Only used by the Raid Planner; hidden from the Maps page filters. */
@@ -52,7 +62,17 @@ export const LAYERS: LayerDef[] = [
   { id: 'spawn-boss', label: 'Boss spawns', group: 'Spawns', color: '#e0524f', defaultOn: false },
   { id: 'quest', label: 'Quest objectives', group: 'Quests', color: '#f0a030', defaultOn: true },
   { id: 'lock', label: 'Locked doors', group: 'Keys', color: '#d8d8d8', defaultOn: false },
-  { id: 'container', label: 'Loot containers', group: 'Loot', color: '#7a6a4f', defaultOn: false },
+  { id: 'loot-loose', label: 'Valuable loose loot', group: 'Loot', color: '#f5d76e', defaultOn: false },
+  { id: 'cont-stash', label: 'Hidden stashes', group: 'Loot', color: '#3fae6a', defaultOn: false },
+  { id: 'cont-safe', label: 'Safes & cash registers', group: 'Loot', color: '#e0c050', defaultOn: false },
+  { id: 'cont-weapon', label: 'Weapon & ammo boxes', group: 'Loot', color: '#c0613a', defaultOn: false },
+  { id: 'cont-tech', label: 'Tech crates, toolboxes & PCs', group: 'Loot', color: '#4f9fd6', defaultOn: false },
+  { id: 'cont-med', label: 'Medical containers', group: 'Loot', color: '#e66b8a', defaultOn: false },
+  { id: 'cont-food', label: 'Ration crates & fridges', group: 'Loot', color: '#9ac24a', defaultOn: false },
+  { id: 'container', label: 'Other containers', group: 'Loot', color: '#7a6a4f', defaultOn: false },
+  { id: 'switch', label: 'Switches & levers', group: 'Usable', color: '#5ad1e6', defaultOn: false },
+  { id: 'stationary', label: 'Stationary weapons', group: 'Usable', color: '#b0b0b0', defaultOn: false },
+  { id: 'hazard', label: 'Hazards (mines, snipers…)', group: 'Hazards', color: '#e0524f', defaultOn: false },
   { id: 'btr', label: 'BTR stops', group: 'Transport', color: '#a8c84a', defaultOn: false },
   { id: 'pin', label: 'Position pins', group: 'Transport', color: '#e8e2cf', defaultOn: true, plannerOnly: true },
   { id: 'route-stop', label: 'Route stops', group: 'Quests', color: '#f0a030', defaultOn: true, plannerOnly: true },
@@ -231,9 +251,60 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
     if (!c.position) return;
     out.push({
       id: `lc:${i}`,
-      layer: 'container',
+      layer: containerLayer(c.lootContainer?.name ?? ''),
       pos: c.position,
       title: c.lootContainer?.name ?? 'Container',
+      radius: 4,
+    });
+  });
+  (map.hazards ?? []).forEach((h, i) => {
+    out.push({ id: `hz:${i}`, layer: 'hazard', pos: h.position, outline: h.outline ?? undefined, title: h.name, subtitle: h.type && h.type !== h.name ? h.type : undefined, radius: 5 });
+  });
+  (map.switches ?? []).forEach((w, i) => {
+    out.push({ id: `sw:${i}`, layer: 'switch', pos: w.position, title: w.name, radius: 5 });
+  });
+  (map.stationary ?? []).forEach((w, i) => {
+    out.push({ id: `sg:${i}`, layer: 'stationary', pos: w.position, title: w.name, radius: 5 });
+  });
+  return out;
+}
+
+/** Container sub-layer by the container's name. */
+export function containerLayer(name: string): LayerId {
+  const n = name.toLowerCase();
+  if (/cache|stash/.test(n)) return 'cont-stash';
+  if (/safe|register/.test(n)) return 'cont-safe';
+  if (/weapon|ammo|grenade|rifle/.test(n)) return 'cont-weapon';
+  if (/med/.test(n)) return 'cont-med';
+  if (/tool|technical|pc block|computer|server|electronic/.test(n)) return 'cont-tech';
+  if (/ration|fridge|food/.test(n)) return 'cont-food';
+  return 'container';
+}
+
+/** Loose-loot spots where something worth at least `min` roubles can appear. */
+export function valuableLooseMarkers(
+  spots: { items: string[]; pos: Pos }[],
+  priceOf: (id: string) => { value: number; name: string } | null,
+  min = 40_000,
+): MarkerSpec[] {
+  const out: MarkerSpec[] = [];
+  spots.forEach((s, i) => {
+    const vals = s.items
+      .map((id) => priceOf(id))
+      .filter((v): v is { value: number; name: string } => !!v && v.value >= min)
+      .sort((a, b) => b.value - a.value);
+    if (!vals.length) return;
+    const k = (n: number) => `${Math.round(n / 1000)}k`;
+    out.push({
+      id: `vl:${i}`,
+      layer: 'loot-loose',
+      pos: s.pos,
+      title: vals
+        .slice(0, 3)
+        .map((v) => `${v.name} ${k(v.value)}`)
+        .join(', '),
+      subtitle: vals.length > 3 ? `+${vals.length - 3} more valuable items can spawn here` : 'Can spawn here',
+      radius: 4,
     });
   });
   return out;
@@ -308,7 +379,7 @@ export function pinMarkers(pins: { id: string; name: string; color: string; pin:
       color: p.color,
       title: p.name,
       subtitle: mins < 1 ? 'just now' : `${mins} min ago`,
-      label: p.me ? undefined : p.name,
+      label: p.name,
       anyFloor: true,
     };
   });

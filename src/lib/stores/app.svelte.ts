@@ -18,6 +18,8 @@ export interface Progress {
   objectives: string[];
   /** Quests the player is tracking (feeds the map overlay and the Raid Planner). */
   tracked: string[];
+  /** Quests accepted in game (from the logs, or marked by hand), not finished yet. */
+  started: string[];
   level: number;
   faction: Faction;
   prestige: number;
@@ -28,6 +30,7 @@ const emptyProgress = (): Progress => ({
   completed: [],
   objectives: [],
   tracked: [],
+  started: [],
   level: 1,
   faction: 'Any',
   prestige: 0,
@@ -51,6 +54,7 @@ class AppState {
   completedSet = $derived(new Set(this.progress.completed));
   objectiveSet = $derived(new Set(this.progress.objectives));
   trackedSet = $derived(new Set(this.progress.tracked));
+  startedSet = $derived(new Set(this.progress.started ?? []));
 
   tasksById = $derived(new Map((this.data?.tasks ?? []).map((t) => [t.id, t])));
   mapsByName = $derived(new Map((this.data?.maps ?? []).map((m) => [m.normalizedName, m])));
@@ -114,7 +118,8 @@ class AppState {
     writeJson(progressKey(this.mode), this.progress);
   }
 
-  private toggleIn(list: 'completed' | 'objectives' | 'tracked', id: string, on?: boolean) {
+  private toggleIn(list: 'completed' | 'objectives' | 'tracked' | 'started', id: string, on?: boolean) {
+    this.progress[list] ??= [];
     const has = this.progress[list].includes(id);
     const want = on ?? !has;
     if (want === has) return;
@@ -125,10 +130,16 @@ class AppState {
   setCompleted(id: string, on?: boolean) {
     this.toggleIn('completed', id, on);
     // A finished quest no longer needs tracking.
-    if (this.completedSet.has(id)) this.toggleIn('tracked', id, false);
+    if (this.completedSet.has(id)) {
+      this.toggleIn('tracked', id, false);
+      this.toggleIn('started', id, false);
+    }
   }
   toggleObjective(id: string) {
     this.toggleIn('objectives', id);
+  }
+  setStarted(id: string, on?: boolean) {
+    this.toggleIn('started', id, on);
   }
   toggleTracked(id: string) {
     this.toggleIn('tracked', id);
@@ -189,9 +200,16 @@ class AppState {
     let added: string[] = [];
     this.editProgress(mode, (p) => {
       added = [...ids].filter((id) => !p.completed.includes(id));
-      return { ...p, completed: [...p.completed, ...added], tracked: p.tracked.filter((id) => !ids.has(id)) };
+      return { ...p, completed: [...p.completed, ...added], tracked: p.tracked.filter((id) => !ids.has(id)), started: (p.started ?? []).filter((id) => !ids.has(id)) };
     });
     return { added, all: [...ids] };
+  }
+
+  startedFromLog(mode: GameMode, taskId: string, on: boolean) {
+    this.editProgress(mode, (p) => {
+      const started = p.started ?? [];
+      return { ...p, started: on ? (started.includes(taskId) || p.completed.includes(taskId) ? started : [...started, taskId]) : started.filter((id) => id !== taskId) };
+    });
   }
 
   trackFromLog(mode: GameMode, taskId: string, on: boolean) {
@@ -214,6 +232,7 @@ class AppState {
       if (memo) return memo;
       let status: QuestStatus = 'available';
       if (completed.has(task.id)) status = 'completed';
+      else if (this.startedSet.has(task.id)) status = 'started';
       else if (!factionOk(task, faction)) status = 'other-faction';
       else if ((task.minPlayerLevel ?? 0) > level) status = 'locked';
       else {
@@ -248,7 +267,9 @@ function markLogCutoff(mode: GameMode) {
   writeJson(`eft:cutoff:${mode}`, `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`);
 }
 
-export type QuestStatus = 'completed' | 'available' | 'locked' | 'other-faction';
+export type QuestStatus = 'completed' | 'started' | 'available' | 'locked' | 'other-faction';
+/** What the UI calls each status (Tomas: "finished"; locked/other faction show nothing). */
+export const STATUS_LABEL: Record<QuestStatus, string> = { completed: 'finished', started: 'started', available: 'available', locked: '', 'other-faction': '' };
 
 function factionOk(task: Task, faction: Faction) {
   if (faction === 'Any' || !task.factionName || task.factionName === 'Any') return true;

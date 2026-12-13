@@ -36,7 +36,7 @@ async function loadSnapshot<T>(file: string): Promise<T | null> {
 }
 
 async function loadLive(mode: GameMode, force: boolean, onProgress?: (msg: string) => void): Promise<LoadResult> {
-  const res = await cached<ModeData>(`data5:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
+  const res = await cached<ModeData>(`data6:${mode}`, SIX_HOURS, () => fetchModeData(httpText, mode, onProgress), force);
   return { data: res.value, savedAt: res.savedAt, stale: res.stale };
 }
 
@@ -145,6 +145,6 @@ export async function loadLooseLoot(mode: GameMode): Promise<LooseLoot> {
 // ---- items and prices (Loot page) ----
 
 export async function loadItems(mode: GameMode, force = false): Promise<{ data: LootData; savedAt: number }> {
-  const res = await cached<LootData>(`items1:${mode}`, SIX_HOURS, () => fetchItems(httpText, mode), force);
+  const res = await cached<LootData>(`items2:${mode}`, SIX_HOURS, () => fetchItems(httpText, mode), force);
   return { data: res.value, savedAt: res.savedAt };
 }

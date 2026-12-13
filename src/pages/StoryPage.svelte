@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SquadLegend from '../lib/components/SquadLegend.svelte';
   import { squad } from '../lib/stores/squad.svelte';
   import type { StoryProgress } from '../lib/stores/story.svelte';
   // Story: every chapter, fork and ending on one big canvas that pans and
@@ -362,6 +363,7 @@
       {/each}
     </div>
 
+    <div class="legendbox"><SquadLegend /></div>
     <div class="tools">
       <button onclick={() => zoomBtn(1.25)} title="Zoom in">+</button>
       <button onclick={() => zoomBtn(0.8)} title="Zoom out">−</button>
@@ -440,6 +442,18 @@
 {/if}
 
 <style>
+  .legendbox {
+    position: absolute;
+    left: 12px;
+    top: 10px;
+    z-index: 5;
+    padding: 4px 8px;
+    background: rgba(0, 0, 0, 0.55);
+    border-radius: 4px;
+  }
+  .legendbox:empty {
+    display: none;
+  }
   .story {
     position: relative;
     height: calc(100vh - var(--header-h));

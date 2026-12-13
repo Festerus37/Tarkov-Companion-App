@@ -6,7 +6,7 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import LocationSelect from '../lib/components/LocationSelect.svelte';
-  import { mapMarkers, pinMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
+  import { LAYERS, mapMarkers, pinMarkers, valuableLooseMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
@@ -18,6 +18,9 @@
   import { href, router } from '../lib/stores/router.svelte';
   import { openMiniWindow } from '../lib/mini';
   import { pinsOn, posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
+  import SquadLegend from '../lib/components/SquadLegend.svelte';
+  import { loot } from '../lib/stores/loot.svelte';
+  import { readJson, writeJson } from '../lib/stores/persist';
 
   const ROUTE_COLOR = '#f0a030';
 
@@ -181,11 +184,52 @@
     squad.myRoute = gameMap && pts.length > 1 ? { map: gameMap.normalizedName, pts: pts.map(posTuple) } : null;
   });
 
+  // Extra map layers (same as the Maps page), remembered across raids.
+  const EXTRA_IDS: LayerId[] = [
+    'extract-scav',
+    'spawn-scav',
+    'spawn-sniper',
+    'spawn-boss',
+    'lock',
+    'loot-loose',
+    'cont-stash',
+    'cont-safe',
+    'cont-weapon',
+    'cont-tech',
+    'cont-med',
+    'cont-food',
+    'container',
+    'switch',
+    'stationary',
+    'hazard',
+  ];
+  let extra = $state<Set<LayerId>>(new Set(readJson<LayerId[]>('planner:layers', [])));
+  function toggleExtra(id: LayerId) {
+    const s = new Set(extra);
+    if (s.has(id)) s.delete(id);
+    else s.add(id);
+    extra = s;
+    writeJson('planner:layers', [...s]);
+  }
+  let layersOpen = $state(false);
+  $effect(() => {
+    if (extra.has('loot-loose')) loot.ensure();
+  });
+  const valuableMarkers = $derived.by(() => {
+    if (!extra.has('loot-loose') || !gameMap || !looseLoot || !loot.data) return [];
+    return valuableLooseMarkers(looseLoot[gameMap.id] ?? [], (id) => {
+      const it = loot.byId.get(id);
+      if (!it) return null;
+      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
+      return { value: Math.max(flea, 0, ...it.sellTo.map((o) => o.priceRUB)), name: it.shortName || it.name };
+    });
+  });
+
   let looseLoot = $state<LooseLoot | null>(null);
   let looseState = $state<'idle' | 'loading' | 'error'>('idle');
   let looseError = $state('');
   $effect(() => {
-    if (!showCart || looseLoot || looseState !== 'idle') return;
+    if (!(showCart || extra.has('loot-loose')) || looseLoot || looseState !== 'idle') return;
     looseState = 'loading';
     loadLooseLoot(app.mode)
       .then((l) => {
@@ -259,6 +303,7 @@
     ...spawnMarkers,
     ...cartMarkers,
     ...routeMarkers,
+    ...valuableMarkers,
     ...pinMarkers(pinsOn(gameMap?.normalizedName ?? '')),
   ]);
   const visible = $derived(
@@ -272,6 +317,7 @@
       'pin',
       ...(showBtr ? (['btr'] as LayerId[]) : []),
       ...(inChain ? (['transit'] as LayerId[]) : []),
+      ...extra,
     ]),
   );
 
@@ -427,14 +473,7 @@
             <button class:on={sqMode === id} onclick={() => setQuery({ sq: id === 'solo' ? null : id })}>{label}</button>
           {/each}
         </div>
-        {#if sqMode === 'info'}
-          <div class="legend">
-            <span style="--c:{squad.color}"><i></i>You</span>
-            {#each squad.others as m (m.id)}
-              <span style="--c:{m.color}" class:none={m.data?.route?.map !== gameMap.normalizedName}><i></i>{m.name}</span>
-            {/each}
-          </div>
-        {/if}
+        <SquadLegend dim={sqMode === 'info' ? squad.others.filter((m) => m.data?.route?.map !== gameMap.normalizedName).map((m) => m.id) : []} />
       {/if}
 
       <h4>1. Quests this raid</h4>
@@ -491,6 +530,14 @@
             <input type="checkbox" checked={showBtr} onchange={() => setQuery({ btr: showBtr ? '0' : '1' })} />
             Show BTR stops{btrQuest ? ' (a tracked quest needs the BTR)' : ''}
           </label>
+        {/if}
+        <button class="mini layers-btn" onclick={() => (layersOpen = !layersOpen)}>{layersOpen ? '▾' : '▸'} More map layers{extra.size ? ` (${extra.size})` : ''}</button>
+        {#if layersOpen}
+          <div class="layers">
+            {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
+              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><i style="background:{l.color}"></i>{l.label}</label>
+            {/each}
+          </div>
         {/if}
         {#if showCart && looseState === 'loading'}<p class="muted small">Loading loose loot spawns from tarkov.dev…</p>{/if}
         {#if showCart && looseState === 'error'}<p class="bad small">Couldn't load item spawns: {looseError}</p>{/if}
@@ -644,6 +691,22 @@
   }
   .opts {
     margin-top: 10px;
+  }
+  .layers-btn {
+    margin-top: 6px;
+  }
+  .layers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 8px;
+    margin-top: 4px;
+  }
+  .layers i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+    flex: none;
   }
   .small {
     font-size: 0.8rem;
@@ -814,27 +877,6 @@
     background: var(--accent);
     color: #111;
     border-color: var(--accent);
-  }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    font-size: 0.8rem;
-    margin-bottom: 6px;
-  }
-  .legend span {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--c);
-  }
-  .legend span.none {
-    opacity: 0.4;
-  }
-  .legend i {
-    width: 14px;
-    height: 3px;
-    background: var(--c);
   }
   .nd {
     display: inline-flex;

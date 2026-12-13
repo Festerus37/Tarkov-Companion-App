@@ -33,8 +33,8 @@
     { id: 'quests', label: 'Quests', note: 'Objectives, rewards, guides and needed items', kind: 'board', fallback: '/maps/streets-of-tarkov.jpg' },
     { id: 'maps', label: 'Maps', note: 'Extracts, spawns, bosses and quest spots', kind: 'img', img: `${W}/5/54/Map_of_Tarkov.png/revision/latest/scale-to-width-down/640`, pos: '50% 45%', fallback: '/maps/shoreline.jpg' },
     { id: 'planner', label: 'Raid Planner', note: 'Route through tracked quests, spawn to exfil', kind: 'art', fallback: '/maps/woods.jpg' },
-    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'img', img: `${W}/2/22/Hideout_Showcase_16.png/revision/latest/scale-to-width-down/640`, pos: '40% 50%', fallback: '/maps/interchange.jpg', soon: true },
-    { id: 'hideout', label: 'Hideout', note: 'Station upgrade trees', kind: 'img', img: `${W}/d/d5/Hideout_Showcase_12.png/revision/latest/scale-to-width-down/640`, fallback: '/maps/factory.jpg', soon: true },
+    { id: 'loot', label: 'Loot', note: 'Item categories and spawns', kind: 'img', img: `${W}/2/22/Hideout_Showcase_16.png/revision/latest/scale-to-width-down/640`, pos: '40% 50%', fallback: '/maps/interchange.jpg' },
+    { id: 'hideout', label: 'Hideout', note: 'Station upgrades and what they need', kind: 'img', img: `${W}/d/d5/Hideout_Showcase_12.png/revision/latest/scale-to-width-down/640`, fallback: '/maps/factory.jpg' },
     { id: 'enemies', label: 'Enemies', note: 'Bosses and spawn chances', kind: 'wall', fallback: '/maps/reserve.jpg' },
   ];
   // Quests tile: a trader's task board. Polaroids of the traders pinned next

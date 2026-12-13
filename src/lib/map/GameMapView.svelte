@@ -236,9 +236,10 @@
           zIndexOffset: 2000,
           icon: L.divIcon({
             className: 'pos-pin',
-            html: `<svg viewBox="0 0 24 24" style="transform:rotate(${angle}deg)"><circle cx="12" cy="13" r="6.5" fill="${color}" stroke="#111" stroke-width="1.5"/><path d="M12 1.5 16.5 8h-9Z" fill="${color}" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>${m.label ? `<span style="color:${color}">${escapeHtml(m.label)}</span>` : ''}`,
-            iconSize: [28, 28],
-            iconAnchor: [14, 15],
+            // Dot in the player's colour (small notch = where they looked), name beside it.
+            html: `<svg viewBox="0 0 24 24" style="transform:rotate(${angle}deg)"><path d="M12 2.5 14.6 6.6H9.4Z" fill="${color}" stroke="#111" stroke-width="1" stroke-linejoin="round"/><circle cx="12" cy="12" r="6" fill="${color}" stroke="#111" stroke-width="1.6"/></svg>${m.label ? `<span style="color:${color}">${escapeHtml(m.label)}</span>` : ''}`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
           }),
         });
       } else if (m.badge) {
@@ -595,16 +596,16 @@
     filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8));
   }
   :global(.pos-pin svg) {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     display: block;
     animation: pin-pop 0.4s ease-out;
   }
   :global(.pos-pin span) {
     position: absolute;
-    left: 50%;
-    top: 100%;
-    transform: translateX(-50%);
+    left: 100%;
+    top: 50%;
+    transform: translate(2px, -50%);
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;

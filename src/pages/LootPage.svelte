@@ -1,38 +1,33 @@
 <script lang="ts">
-  // Loot (draft): in-game handbook category tree, items with flea/trader prices,
-  // what quests need them, and where they spawn loose. #/loot/<itemId> opens an item.
-  import { findMapConfig, loadItems, loadLooseLoot, type LooseLoot, type LootData } from '../lib/api/tarkovdev';
+  // Loot: All items (default) or the Flea / FIR / Misc sections, each with the
+  // in-game handbook tree; items with prices, who needs them, where they spawn.
+  // #/loot/<itemId> opens an item.
+  import { findMapConfig, loadLooseLoot, type LooseLoot, type LootData } from '../lib/api/tarkovdev';
   import type { LootItem } from '../lib/api/fetchers';
+  import { loadItemSpawns, type WikiItemSpawns } from '../lib/api/wikiItem';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import type { LayerId, MarkerSpec } from '../lib/map/markers';
+  import SquadLegend from '../lib/components/SquadLegend.svelte';
+  import { fleaFee } from '../lib/fleaFee';
   import { app, isHiddenMap } from '../lib/stores/app.svelte';
   import { cart } from '../lib/stores/bookmarks.svelte';
+  import { hideoutNeeds } from '../lib/stores/hideout.svelte';
+  import { loot } from '../lib/stores/loot.svelte';
   import { href, router } from '../lib/stores/router.svelte';
-  import { squad } from '../lib/stores/squad.svelte';
+  import { people, squad } from '../lib/stores/squad.svelte';
 
   const ASSETS = 'https://assets.tarkov.dev';
-  let data = $state<LootData | null>(null);
-  let err = $state('');
-  let loading = $state(false);
-  let loadedMode = '';
-  $effect(() => {
-    const mode = app.mode;
-    if (loadedMode === mode) return;
-    loadedMode = mode;
-    data = null;
-    loading = true;
-    err = '';
-    loadItems(mode)
-      .then((r) => mode === app.mode && (data = r.data))
-      .catch((e) => (err = e instanceof Error ? e.message : String(e)))
-      .finally(() => (loading = false));
-  });
+  $effect(() => loot.ensure());
+  const data = $derived(loot.data);
 
-  // ---- category tree ----
+  // ---- query ----
   const q = $derived(router.route.query);
   const catId = $derived(q.cat ?? '');
   const search = $derived(q.q ?? '');
-  const sort = $derived(q.sort ?? 'slot');
+  type Sec = 'all' | 'flea' | 'fir' | 'misc';
+  const sec = $derived<Sec>(q.sec === 'flea' || q.sec === 'fir' || q.sec === 'misc' ? q.sec : 'all');
+  const sort = $derived(sec !== 'all' && (q.sort === 'flea' || q.sort === 'trader') ? 'slot' : (q.sort ?? 'slot'));
+  const need = $derived(q.need === '1' ? 'quests' : (q.need ?? ''));
   function setQuery(patch: Record<string, string | null>) {
     const next: Record<string, string> = { ...router.route.query };
     for (const [k, v] of Object.entries(patch)) {
@@ -41,40 +36,42 @@
     }
     router.setQuery(next);
   }
+
+  // ---- sections ----
+  const fleaPrice = (it: LootItem) => (it.noFlea ? null : (it.avg24h ?? it.lastLow));
+  /** Flea: buyable on flea or from traders. FIR: only found, but sells. Misc: the rest. */
+  const sectionOf = (it: LootItem): Exclude<Sec, 'all'> => (it.buyFrom.length || fleaPrice(it) ? 'flea' : it.sellTo.length ? 'fir' : 'misc');
+  const secCount = $derived.by(() => {
+    const c = { all: data?.items.length ?? 0, flea: 0, fir: 0, misc: 0 };
+    for (const it of data?.items ?? []) c[sectionOf(it)]++;
+    return c;
+  });
+  const secItems = $derived(!data ? [] : sec === 'all' ? data.items : data.items.filter((it) => sectionOf(it) === sec));
+
+  // ---- category tree (only categories with items in this section) ----
+  const count = $derived.by(() => {
+    const m = new Map<string, number>();
+    for (const it of secItems) {
+      const seen = new Set(it.categories.flatMap((c) => loot.chain(c)));
+      for (const c of seen) m.set(c, (m.get(c) ?? 0) + 1);
+    }
+    return m;
+  });
   const children = $derived.by(() => {
     const m = new Map<string | null, LootData['categories']>();
     for (const c of data?.categories ?? []) {
-      const k = c.parent && data!.categories.some((x) => x.id === c.parent) ? c.parent : null;
+      if (!count.get(c.id)) continue;
+      const k = c.parent && loot.catName.has(c.parent) ? c.parent : null;
       m.set(k, [...(m.get(k) ?? []), c]);
     }
     for (const list of m.values()) list.sort((a, b) => a.name.localeCompare(b.name));
     return m;
   });
-  const parentOf = $derived(new Map((data?.categories ?? []).map((c) => [c.id, c.parent])));
-  const catName = $derived(new Map((data?.categories ?? []).map((c) => [c.id, c.name])));
-  /** Category and all its ancestors. */
-  function chain(id: string): string[] {
-    const out: string[] = [];
-    let cur: string | null | undefined = id;
-    while (cur && !out.includes(cur)) {
-      out.push(cur);
-      cur = parentOf.get(cur);
-    }
-    return out;
-  }
-  const inCat = (it: LootItem, id: string) => it.categories.some((c) => chain(c).includes(id));
-  const count = $derived.by(() => {
-    const m = new Map<string, number>();
-    for (const it of data?.items ?? []) {
-      const seen = new Set(it.categories.flatMap(chain));
-      for (const c of seen) m.set(c, (m.get(c) ?? 0) + 1);
-    }
-    return m;
-  });
+  const inCat = (it: LootItem, id: string) => it.categories.some((c) => loot.chain(c).includes(id));
   let open = $state<Set<string>>(new Set());
   $effect(() => {
     // Selected category's branch stays expanded.
-    if (catId) open = new Set([...open, ...chain(catId)]);
+    if (catId) open = new Set([...open, ...loot.chain(catId)]);
   });
   const toggle = (id: string) => {
     const s = new Set(open);
@@ -83,35 +80,69 @@
     open = s;
   };
 
-  // ---- what you need it for ----
-  const questNeeds = $derived.by(() => {
-    const m = new Map<string, { task: string; taskId: string; count: number; fir: boolean; open: boolean }[]>();
+  // ---- who needs it ----
+  /** item id -> quests that ask for it (one entry per quest). */
+  const questItems = $derived.by(() => {
+    const m = new Map<string, { taskId: string; task: string; fir: boolean }[]>();
     for (const t of app.data?.tasks ?? []) {
-      const open = app.questStatus(t) !== 'completed';
+      if (app.questStatus(t) === 'other-faction') continue;
       for (const o of t.objectives) {
-        if (!o || o.__typename !== 'TaskObjectiveItem') continue;
-        for (const it of o.items ?? []) {
-          m.set(it.id, [...(m.get(it.id) ?? []), { task: t.name, taskId: t.id, count: o.count ?? 1, fir: !!o.foundInRaid, open }]);
+        if (!o) continue;
+        const items = o.__typename === 'TaskObjectiveItem' ? (o.items ?? []) : o.__typename === 'TaskObjectiveMark' && o.markerItem ? [o.markerItem] : [];
+        for (const it of items) {
+          const list = m.get(it.id) ?? [];
+          const e = list.find((x) => x.taskId === t.id);
+          if (e) e.fir ||= !!o.foundInRaid;
+          else list.push({ taskId: t.id, task: t.name, fir: !!o.foundInRaid });
+          m.set(it.id, list);
         }
       }
     }
     return m;
   });
-  const neededOpen = (id: string) => (questNeeds.get(id) ?? []).filter((n) => n.open);
+  const ppl = $derived(people());
+  const stations = $derived(app.data?.hideout ?? []);
+  const hNeeds = $derived(new Map(ppl.map((p) => [p.id, hideoutNeeds(stations, p.hideout)])));
+  type Needer = { id: string; name: string; color: string; quests: string[]; hideout: string[] };
+  function needers(itemId: string): Needer[] {
+    const qs = questItems.get(itemId) ?? [];
+    const out: Needer[] = [];
+    for (const p of ppl) {
+      const quests = qs.filter((x) => p.active(x.taskId)).map((x) => x.task);
+      const h = hNeeds.get(p.id)?.get(itemId);
+      const hideout = h ? h.uses.map((u) => `${u.station} ${u.level}`) : [];
+      if (quests.length || hideout.length) out.push({ id: p.id, name: p.name, color: p.color, quests, hideout });
+    }
+    return out;
+  }
   const inSquadCart = (id: string) => squad.others.filter((m) => m.data?.cart?.some((c) => c.item.id === id));
+
+  // ---- objective filter (from a quest's "any item from category") ----
+  const objFilter = $derived.by(() => {
+    if (!q.obj) return null;
+    for (const t of app.data?.tasks ?? []) {
+      const o = t.objectives.find((x) => x?.id === q.obj);
+      if (o) return { task: t, ids: new Set((o.items ?? []).map((i) => i.id)) };
+    }
+    return null;
+  });
 
   // ---- prices ----
   const slots = (it: LootItem) => Math.max(1, it.width * it.height);
   const bestTrader = (it: LootItem) => it.sellTo.reduce<LootItem['sellTo'][number] | null>((b, o) => (!b || o.priceRUB > b.priceRUB ? o : b), null);
-  const fleaPrice = (it: LootItem) => (it.noFlea ? null : (it.avg24h ?? it.lastLow));
   const bestPrice = (it: LootItem) => Math.max(fleaPrice(it) ?? 0, bestTrader(it)?.priceRUB ?? 0);
   const rub = (n: number | null | undefined) => (n ? `${Math.round(n).toLocaleString('en-US').replace(/,/g, ' ')} ₽` : '–');
 
   const list = $derived.by(() => {
     if (!data) return [];
     const s = search.trim().toLowerCase();
-    let out = data.items.filter((it) => (!catId || inCat(it, catId)) && (!s || it.name.toLowerCase().includes(s) || it.shortName.toLowerCase().includes(s)));
-    if (q.need === '1') out = out.filter((it) => neededOpen(it.id).length);
+    let out = (objFilter ? data.items : secItems).filter(
+      (it) => (!catId || objFilter || inCat(it, catId)) && (!s || it.name.toLowerCase().includes(s) || it.shortName.toLowerCase().includes(s)),
+    );
+    if (objFilter) out = out.filter((it) => objFilter.ids.has(it.id));
+    if (need === 'quests') out = out.filter((it) => needers(it.id).some((n) => n.quests.length));
+    else if (need === 'hideout') out = out.filter((it) => needers(it.id).some((n) => n.hideout.length));
+    else if (need) out = out.filter((it) => needers(it.id).some((n) => n.id === need));
     const key: Record<string, (it: LootItem) => number | string> = {
       slot: (it) => -bestPrice(it) / slots(it),
       flea: (it) => -(fleaPrice(it) ?? 0),
@@ -126,10 +157,23 @@
     });
   });
   const LIMIT = 240;
+  const keepQuery = $derived(router.route.raw.includes('?') ? '?' + router.route.raw.split('?')[1] : '');
 
   // ---- item panel ----
   const itemId = $derived(router.route.parts[1]);
-  const item = $derived(itemId ? data?.items.find((i) => i.id === itemId) : undefined);
+  const item = $derived(itemId ? loot.byId.get(itemId) : undefined);
+  const itemNeeders = $derived(item ? needers(item.id) : []);
+  const fee = $derived(item && !item.noFlea && (item.lastLow ?? item.avg24h) ? fleaFee(item.basePrice, (item.lastLow ?? item.avg24h)!) : 0);
+  const fleaNet = $derived(item ? (item.lastLow ?? item.avg24h ?? 0) - fee : 0);
+  const traderBeatsFlea = $derived(!!item && fee > 0 && (bestTrader(item)?.priceRUB ?? 0) >= fleaNet);
+  const hideoutUses = $derived.by(() => {
+    if (!item) return [];
+    const out: { station: string; stationId: string; level: number; count: number; fir: boolean }[] = [];
+    for (const st of stations) for (const l of st.levels) for (const r of l.items) if (r.item.id === item.id) out.push({ station: st.name, stationId: st.id, level: l.level, count: r.count, fir: r.fir });
+    return out;
+  });
+  const myBuilt = $derived(ppl[0]?.hideout ?? {});
+
   let loose = $state<LooseLoot | null>(null);
   $effect(() => {
     if (!item || loose) return;
@@ -137,13 +181,31 @@
       .then((l) => (loose = l))
       .catch(() => {});
   });
+  const containerNames = $derived([...new Set((app.data?.maps ?? []).flatMap((m) => (m.lootContainers ?? []).map((c) => c.lootContainer?.name ?? '')).filter(Boolean))]);
+  let spawnInfo = $state<WikiItemSpawns | null>(null);
+  let spawnState = $state<'idle' | 'loading' | 'error'>('idle');
+  $effect(() => {
+    const it = item;
+    const names = containerNames;
+    spawnInfo = null;
+    if (!it || !names.length) return;
+    spawnState = 'loading';
+    loadItemSpawns(it.wiki || it.name, names)
+      .then((r) => it.id === itemId && ((spawnInfo = r), (spawnState = 'idle')))
+      .catch(() => it.id === itemId && (spawnState = 'error'));
+  });
+  const holders = $derived(new Set(spawnInfo?.containers ?? []));
   const spawnMaps = $derived.by(() => {
-    if (!item || !loose || !app.data) return [];
+    if (!item || !app.data) return [];
     return app.data.maps
       .filter((m) => !isHiddenMap(m.normalizedName))
-      .map((m) => ({ map: m, spots: (loose![m.id] ?? []).filter((s) => s.items.includes(item.id)) }))
-      .filter((x) => x.spots.length)
-      .sort((a, b) => b.spots.length - a.spots.length);
+      .map((m) => ({
+        map: m,
+        spots: (loose?.[m.id] ?? []).filter((s) => s.items.includes(item.id)),
+        boxes: (m.lootContainers ?? []).filter((c) => c.position && holders.has(c.lootContainer?.name ?? '')),
+      }))
+      .filter((x) => x.spots.length || x.boxes.length)
+      .sort((a, b) => b.spots.length - a.spots.length || b.boxes.length - a.boxes.length);
   });
   let mapIdx = $state(0);
   $effect(() => {
@@ -152,23 +214,38 @@
   });
   const shown = $derived(spawnMaps[Math.min(mapIdx, spawnMaps.length - 1)]);
   const spotMarkers = $derived<MarkerSpec[]>(
-    shown ? shown.spots.map((s, i) => ({ id: `ls:${i}`, layer: 'cart', pos: s.pos, title: item?.shortName || item?.name || '', subtitle: 'Possible loose spawn', radius: 5 })) : [],
+    shown
+      ? [
+          ...shown.boxes.map((c, i) => ({ id: `lc:${i}`, layer: 'container' as LayerId, pos: c.position!, title: c.lootContainer?.name ?? 'Container', subtitle: 'Can hold this item' })),
+          ...shown.spots.map((s, i) => ({ id: `ls:${i}`, layer: 'cart' as LayerId, pos: s.pos, title: item?.shortName || item?.name || '', subtitle: 'Possible loose spawn', radius: 5 })),
+        ]
+      : [],
   );
-  const spotVisible = new Set<LayerId>(['cart']);
+  const spotVisible = new Set<LayerId>(['cart', 'container']);
   function addToCart(it: LootItem) {
     cart.add({ id: it.id, name: it.name, shortName: it.shortName, iconLink: `${ASSETS}/${it.id}-icon.webp` }, 1, false, 'Loot');
   }
+  const needTitle = (n: Needer) => [n.name, ...n.quests, ...n.hideout.map((h) => `Hideout: ${h}`)].join('\n');
 </script>
 
 <div class="loot">
   <nav class="tree">
-    <button class="cat" class:on={!catId} onclick={() => setQuery({ cat: null })}>All items <small>{data?.items.length ?? ''}</small></button>
+    <button class="sec-all" class:on={sec === 'all' && !objFilter} onclick={() => setQuery({ sec: null, cat: null, obj: null })}>
+      All items <small>{secCount.all || ''}</small>
+    </button>
+    <div class="secs">
+      {#each [['flea', 'Flea'], ['fir', 'FIR'], ['misc', 'Misc']] as const as [id, label] (id)}
+        <button class:on={sec === id && !objFilter} onclick={() => setQuery({ sec: id, cat: null, obj: null, sort: q.sort === 'flea' || q.sort === 'trader' ? null : (q.sort ?? null) })}>
+          {label}<small>{secCount[id] || ''}</small>
+        </button>
+      {/each}
+    </div>
     {#snippet branch(parent: string | null, depth: number)}
       {#each children.get(parent) ?? [] as c (c.id)}
         {@const kids = children.get(c.id)?.length}
         <div class="row" style="--d:{depth}">
           {#if kids}<button class="tw" onclick={() => toggle(c.id)}>{open.has(c.id) ? '▾' : '▸'}</button>{:else}<span class="tw"></span>{/if}
-          <button class="cat" class:on={catId === c.id} onclick={() => setQuery({ cat: c.id })}>{c.name} <small>{count.get(c.id) ?? 0}</small></button>
+          <button class="cat" class:on={catId === c.id} onclick={() => setQuery({ cat: catId === c.id ? null : c.id, obj: null })}>{c.name} <small>{count.get(c.id) ?? 0}</small></button>
         </div>
         {#if kids && open.has(c.id)}{@render branch(c.id, depth + 1)}{/if}
       {/each}
@@ -181,29 +258,51 @@
       <input placeholder="Search items…" value={search} oninput={(e) => setQuery({ q: e.currentTarget.value })} />
       <select value={sort} onchange={(e) => setQuery({ sort: e.currentTarget.value })}>
         <option value="slot">Value per slot</option>
-        <option value="flea">Flea price</option>
-        <option value="trader">Trader price</option>
+        {#if sec === 'all'}
+          <option value="flea">Flea price</option>
+          <option value="trader">Trader price</option>
+        {/if}
         <option value="name">Name</option>
       </select>
-      <label><input type="checkbox" checked={q.need === '1'} onchange={(e) => setQuery({ need: e.currentTarget.checked ? '1' : null })} /> Needed for quests</label>
-      <span class="muted small">{catId ? catName.get(catId) + ' · ' : ''}{list.length} items</span>
+      <select value={need} onchange={(e) => setQuery({ need: e.currentTarget.value || null })}>
+        <option value="">All items</option>
+        <option value="quests">Needed for quests</option>
+        <option value="hideout">Needed for hideout</option>
+        {#if squad.session}
+          {#each ppl as p (p.id)}<option value={p.id}>Needed by {p.name}</option>{/each}
+        {/if}
+      </select>
+      <span class="muted small">{catId ? loot.catName.get(catId) + ' · ' : ''}{list.length} items</span>
+      <span class="grow"></span>
+      <SquadLegend />
     </div>
-    {#if loading}
+    {#if objFilter}
+      <div class="objchip">
+        Any item for <a href={href('quests', objFilter.task.id)}>{objFilter.task.name}</a>
+        <button class="mini" onclick={() => setQuery({ obj: null, cat: null })} aria-label="Clear">✕</button>
+      </div>
+    {/if}
+    {#if loot.loading}
       <p class="muted">Loading items and prices from tarkov.dev…</p>
-    {:else if err}
-      <p class="err">Couldn't load items: {err}</p>
+    {:else if loot.err}
+      <p class="err">Couldn't load items: {loot.err}</p>
     {/if}
     <div class="grid">
       {#each list.slice(0, LIMIT) as it (it.id)}
-        {@const need = neededOpen(it.id)}
+        {@const nd = needers(it.id)}
         {@const mates = inSquadCart(it.id)}
-        <a class="card" class:sel={it.id === itemId} href={href('loot', it.id) + (router.route.raw.includes('?') ? '?' + router.route.raw.split('?')[1] : '')}>
+        <a class="card" class:sel={it.id === itemId} href={href('loot', it.id) + keepQuery}>
           <img src="{ASSETS}/{it.id}-grid-image.webp" alt="" loading="lazy" style="aspect-ratio:{it.width}/{it.height}" />
           <b>{it.shortName || it.name}</b>
           <span class="price">{rub(bestPrice(it) / slots(it))}<small>/slot</small></span>
           <span class="flags">
-            {#if need.length}<i class="q" title={need.map((n) => `${n.task}: ${n.count}×${n.fir ? ' FIR' : ''}`).join('\n')}>Q</i>{/if}
-            {#each mates as m (m.id)}<i class="sq" style="background:{m.color}" title="In {m.name}'s cart"></i>{/each}
+            {#if squad.session}
+              {#each nd as n (n.id)}<i class="nd" style="background:{n.color}" title={needTitle(n)}></i>{/each}
+            {:else}
+              {#if nd.some((n) => n.quests.length)}<i class="q" title={nd[0].quests.join('\n')}>Q</i>{/if}
+              {#if nd.some((n) => n.hideout.length)}<i class="q h" title={nd[0].hideout.join('\n')}>H</i>{/if}
+            {/if}
+            {#each mates as m (m.id)}<i class="sq" style="border-color:{m.color}" title="In {m.name}'s cart"></i>{/each}
           </span>
         </a>
       {/each}
@@ -217,9 +316,12 @@
         <img src="{ASSETS}/{item.id}-512.webp" alt="" />
         <div>
           <h2>{item.name}</h2>
-          <p class="muted small">{item.categories.map((c) => catName.get(c)).filter(Boolean).join(' · ')} · {item.width}×{item.height}</p>
+          <p class="muted small">{item.categories.map((c) => loot.catName.get(c)).filter(Boolean).join(' · ')} · {item.width}×{item.height}</p>
           <button onclick={() => addToCart(item)}>+ Cart</button>
-          <a class="x" href={href('loot') + (q.cat ? `?cat=${q.cat}` : '')} aria-label="Close">✕</a>
+          {#if itemNeeders.length}
+            <div class="who">{#each itemNeeders as n (n.id)}<span style="--c:{n.color}" title={needTitle(n)}><i></i>{n.name}</span>{/each}</div>
+          {/if}
+          <a class="x" href={href('loot') + keepQuery} aria-label="Close">✕</a>
         </div>
       </div>
 
@@ -228,11 +330,13 @@
         <tbody>
           <tr><td>Flea (24 h avg)</td><td>{item.noFlea ? "Can't be sold on flea" : rub(item.avg24h)}</td></tr>
           {#if !item.noFlea}<tr><td>Flea (lowest now)</td><td>{rub(item.lastLow)}</td></tr>{/if}
+          {#if fee}<tr class="fee"><td>Flea fee at that price</td><td>−{rub(fee)} <small class="muted">(you get {rub(fleaNet)})</small></td></tr>{/if}
           {#each [...item.sellTo].sort((a, b) => b.priceRUB - a.priceRUB) as o (o.trader)}
             <tr class:best={o === bestTrader(item)}><td>{o.trader}</td><td>{rub(o.priceRUB)}</td></tr>
           {/each}
         </tbody>
       </table>
+      {#if traderBeatsFlea}<p class="warnline">⚠ After the flea fee, {bestTrader(item)?.trader} pays more.</p>{/if}
       {#if item.buyFrom.length}
         <h4>Buy</h4>
         <table>
@@ -242,24 +346,47 @@
         </table>
       {/if}
 
-      {#if questNeeds.get(item.id)?.length}
+      {#if questItems.get(item.id)?.length}
         <h4>Quests</h4>
         <ul class="needs">
-          {#each questNeeds.get(item.id) ?? [] as n, i (i)}
-            <li class:done={!n.open}><a href={href('quests', n.taskId)}>{n.task}</a> {n.count}×{#if n.fir} <span class="tag warn">FIR</span>{/if}</li>
+          {#each questItems.get(item.id) ?? [] as n (n.taskId)}
+            <li class:done={app.completedSet.has(n.taskId)}>
+              <a href={href('quests', n.taskId)}>{n.task}</a>{#if n.fir} <span class="tag warn">FIR</span>{/if}
+              {#each ppl.filter((p) => p.active(n.taskId)) as p (p.id)}<i class="pd" style="background:{p.color}" title={p.name}></i>{/each}
+            </li>
           {/each}
         </ul>
       {/if}
 
-      <h4>Loose spawns</h4>
-      {#if !loose}
+      {#if hideoutUses.length}
+        <h4>Hideout</h4>
+        <ul class="needs">
+          {#each hideoutUses as h (h.stationId + h.level)}
+            <li class:done={(myBuilt[h.stationId] ?? 0) >= h.level}>
+              <a href={href('hideout') + `?st=${h.stationId}`}>{h.station} {h.level}</a> {h.count}×{#if h.fir} <span class="tag warn">FIR</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      <h4>Containers</h4>
+      {#if spawnState === 'loading'}
+        <p class="muted small">Checking the wiki…</p>
+      {:else if spawnInfo?.containers.length}
+        <div class="boxes">{#each spawnInfo.containers as c (c)}<span>{c}</span>{/each}</div>
+      {:else}
+        <p class="muted small">None listed on the wiki.</p>
+      {/if}
+
+      <h4>Where on the maps</h4>
+      {#if !loose && spawnState === 'loading'}
         <p class="muted small">Loading…</p>
       {:else if !spawnMaps.length}
-        <p class="muted small">No known loose spawns (containers, bodies or traders only).</p>
+        <p class="muted small">No known spawns (bodies or traders only).</p>
       {:else}
         <div class="maptabs">
           {#each spawnMaps as s, i (s.map.id)}
-            <button class:on={i === mapIdx} onclick={() => (mapIdx = i)}>{s.map.name} <small>{s.spots.length}</small></button>
+            <button class:on={i === mapIdx} onclick={() => (mapIdx = i)}>{s.map.name} <small>{s.spots.length ? s.spots.length + ' loose' : ''}{s.spots.length && s.boxes.length ? ' · ' : ''}{s.boxes.length ? s.boxes.length + ' boxes' : ''}</small></button>
           {/each}
         </div>
         {#if shown}
@@ -270,12 +397,125 @@
           </div>
         {/if}
       {/if}
-      <p class="muted small credit">Prices and spawns: tarkov.dev</p>
+      <p class="muted small credit">Prices and spawns: tarkov.dev · Containers: <a href={spawnInfo?.url ?? 'https://escapefromtarkov.fandom.com'} target="_blank" rel="noreferrer">EFT wiki</a> (CC BY-SA)</p>
     </aside>
   {/if}
 </div>
 
 <style>
+  .sec-all {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    width: 100%;
+    padding: 12px 12px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .sec-all.on {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+  .sec-all small,
+  .secs small {
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .secs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin: 6px 0 10px;
+  }
+  .secs button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 7px 4px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+    border-radius: 4px;
+  }
+  .secs button.on {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .grow {
+    flex: 1;
+  }
+  .objchip {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 8px;
+    margin-bottom: 10px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    font-size: 0.85rem;
+  }
+  .flags .nd {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #0008;
+  }
+  .flags .q.h {
+    background: #6fb7e0;
+  }
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 8px;
+    font-size: 0.8rem;
+  }
+  .who span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--c);
+  }
+  .who i,
+  .pd {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c);
+    display: inline-block;
+  }
+  .pd {
+    margin-left: 4px;
+  }
+  tr.fee td {
+    color: var(--muted);
+  }
+  .warnline {
+    color: var(--warn);
+    font-size: 0.85rem;
+    margin: 6px 0 0;
+  }
+  .boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .boxes span {
+    font-size: 0.8rem;
+    padding: 2px 8px;
+    border: 1px solid #7a6a4f;
+    border-radius: 10px;
+  }
   .loot {
     display: grid;
     grid-template-columns: 250px 1fr auto;
@@ -336,12 +576,6 @@
   .bar input[placeholder] {
     width: 240px;
   }
-  .bar label {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    font-size: 0.85rem;
-  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
@@ -401,9 +635,11 @@
     padding: 0 4px;
   }
   .flags .sq {
-    width: 9px;
-    height: 9px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
+    border: 2px solid;
+    box-sizing: border-box;
   }
   .panel {
     width: max(420px, 34vw);

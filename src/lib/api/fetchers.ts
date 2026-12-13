@@ -15,7 +15,7 @@
 // - PVP is /regular/..., PVE is /pve/... with the same schema.
 // We resolve all of that here into the shapes in types.ts.
 
-import type { Boss, Rewards, Extract, GameMap, GameMode, ItemRef, Lock, LootContainerPos, MapRef, Mob, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
+import type { Boss, Rewards, Extract, GameMap, GameMode, HideoutLevel, HideoutStation, ItemRef, Lock, LootContainerPos, MapRef, Mob, Objective, Pos, Spawn, Task, Transit, Zone } from './types.ts';
 
 export type HttpText = (url: string, body?: string) => Promise<string>;
 
@@ -211,7 +211,7 @@ function task(c: Ctx, t: Raw, names: Map<string, string>): Task {
   };
 }
 
-function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<string, Raw>): GameMap {
+function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<string, Raw>, guns: Record<string, Raw> = {}): GameMap {
   const pos = (p: unknown) => (p ?? null) as Pos | null;
   return {
     id: m.id,
@@ -262,6 +262,18 @@ function gameMap(c: Ctx, m: Raw, mobs: Record<string, Raw>, containers: Record<s
     btrStops: (Array.isArray(m.btrStops) ? m.btrStops : [])
       .filter((b: Raw) => typeof b.x === 'number')
       .map((b: Raw) => ({ name: tr(c.mapsEn, b.name), position: { x: b.x, y: b.y ?? 0, z: b.z } })),
+    hazards: (Array.isArray(m.hazards) ? m.hazards : [])
+      .filter((h: Raw) => h?.position)
+      .map((h: Raw) => ({ name: tr(c.mapsEn, h.name) || h.hazardType || 'Hazard', type: h.hazardType ?? '', position: h.position, outline: Array.isArray(h.outline) && h.outline.length ? h.outline : null })),
+    switches: (Array.isArray(m.switches) ? m.switches : [])
+      .filter((w: Raw) => w?.position)
+      .map((w: Raw) => ({ name: tr(c.mapsEn, w.name) || 'Switch', position: w.position })),
+    stationary: (Array.isArray(m.stationaryWeapons) ? m.stationaryWeapons : [])
+      .filter((w: Raw) => w?.position)
+      .map((w: Raw) => {
+        const def = guns[w.stationaryWeapon];
+        return { name: (def ? tr(c.mapsEn, def.name) || tr(c.itemsEn, def.name) : '') || 'Stationary weapon', position: w.position };
+      }),
     lootContainers: (m.lootContainers ?? []).map((lc: Raw): LootContainerPos => {
       const def = containers[lc.lootContainer];
       return {
@@ -276,6 +288,7 @@ export interface ModeData {
   maps: GameMap[];
   tasks: Task[];
   mobs?: Record<string, Mob>;
+  hideout?: HideoutStation[];
 }
 
 /** Everything the app needs for one game mode. */
@@ -314,7 +327,7 @@ export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?:
   const rawTasks = asArray<Raw>(tasksRaw.data?.tasks);
   const names = new Map(rawTasks.map((t) => [t.id as string, tr(c.tasksEn, t.name)]));
   const tasks = rawTasks.map((t) => task(c, t, names));
-  const maps = asArray<Raw>(c.maps).map((m) => gameMap(c, m, mapsRaw.data?.mobs ?? {}, mapsRaw.data?.lootContainers ?? {}));
+  const maps = asArray<Raw>(c.maps).map((m) => gameMap(c, m, mapsRaw.data?.mobs ?? {}, mapsRaw.data?.lootContainers ?? {}, mapsRaw.data?.stationaryWeapons ?? {}));
   if (!tasks.length || !maps.length) throw new Error(`tarkov.dev returned no ${tasks.length ? 'maps' : 'quests'} for ${mode}`);
   const mobs: Record<string, Mob> = {};
   for (const [id, m] of Object.entries((mapsRaw.data?.mobs ?? {}) as Record<string, Raw>)) {
@@ -328,7 +341,35 @@ export async function fetchModeData(http: HttpText, mode: GameMode, onProgress?:
       health: hp || undefined,
     };
   }
-  return { maps, tasks, mobs };
+  return { maps, tasks, mobs, hideout: hideoutStations(c, hideoutDict, hideoutEn.data ?? {}) };
+}
+
+function hideoutStations(c: Ctx, dict: Record<string, Raw>, en: Dict): HideoutStation[] {
+  const isFir = (a: unknown) =>
+    Array.isArray(a) ? a.some((x: Raw) => x?.name === 'foundInRaid' && (x.value === true || x.value === 'true')) : !!(a as Raw)?.foundInRaid;
+  return asArray<Raw>(dict)
+    .filter((st) => st?.id && Array.isArray(st.levels))
+    .map((st) => ({
+      id: st.id,
+      name: tr(en, st.name) || st.normalizedName || st.id,
+      normalizedName: st.normalizedName ?? st.id,
+      levels: st.levels
+        .map((l: Raw): HideoutLevel => ({
+          level: num(l.level) ?? 0,
+          items: (Array.isArray(l.itemRequirements) ? l.itemRequirements : [])
+            .map((r: Raw) => ({ item: itemRef(c, idOf(r.item)), count: num(r.count) ?? num(r.quantity) ?? 1, fir: isFir(r.attributes) }))
+            .filter((r: { item: ItemRef | null }) => r.item) as HideoutLevel['items'],
+          stations: (Array.isArray(l.stationLevelRequirements) ? l.stationLevelRequirements : []).map((r: Raw) => ({ id: idOf(r.station) ?? '', level: num(r.level) ?? 1 })),
+          traders: (Array.isArray(l.traderRequirements) ? l.traderRequirements : []).map((r: Raw) => ({
+            name: traderName(c, idOf(r.trader)),
+            level: num(r.value) ?? num(r.level) ?? 1,
+          })),
+          skills: (Array.isArray(l.skillRequirements) ? l.skillRequirements : []).map((r: Raw) => ({ name: tr(en, r.name) || tr(c.itemsEn, r.name) || r.skill?.name || r.name || '?', level: num(r.level) ?? 1 })),
+          time: num(l.constructionTime) ?? 0,
+        }))
+        .sort((a: HideoutLevel, b: HideoutLevel) => a.level - b.level),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Per map id: loose loot spawn points, each with the item ids that can appear there. */
@@ -384,6 +425,8 @@ export interface LootItem {
   sellTo: TraderOffer[];
   buyFrom: TraderOffer[];
   noFlea: boolean;
+  /** EFT wiki page title. */
+  wiki: string;
 }
 
 export interface LootData {
@@ -394,6 +437,15 @@ export interface LootData {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const idOf = (v: unknown): string | null => (typeof v === 'string' ? v : typeof (v as Raw)?.id === 'string' ? (v as Raw).id : null);
+
+const wikiTitle = (link: unknown) => {
+  if (typeof link !== 'string' || !link.includes('/wiki/')) return '';
+  try {
+    return decodeURIComponent(link.split('/wiki/')[1]).replace(/_/g, ' ');
+  } catch {
+    return '';
+  }
+};
 
 /** The big items file, trimmed to what the Loot page shows. Fetched only when the Loot page opens. */
 export async function fetchItems(http: HttpText, mode: GameMode): Promise<LootData> {
@@ -442,6 +494,7 @@ export async function fetchItems(http: HttpText, mode: GameMode): Promise<LootDa
         .map((o: Raw) => ({ trader: traderName(o.trader), priceRUB: num(o.priceRUB) ?? num(o.price) ?? 0, level: num(o.minTraderLevel) ?? undefined }))
         .filter((o: TraderOffer) => o.priceRUB > 0),
       noFlea: Array.isArray(it.types) && it.types.includes('noFlea'),
+      wiki: wikiTitle(it.wikiLink),
     }));
   if (!items.length) throw new Error(`tarkov.dev returned no items for ${mode}`);
   return { items, categories, fleaMinLevel: num(d.fleaMarket?.minPlayerLevel) };

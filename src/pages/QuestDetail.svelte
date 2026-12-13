@@ -1,10 +1,11 @@
 <script lang="ts">
   import SquadDots from '../lib/components/SquadDots.svelte';
+  import ObjectiveItems from '../lib/components/ObjectiveItems.svelte';
   import { findMapConfig } from '../lib/api/tarkovdev';
   import type { ItemRef, Objective, Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import { mapMarkers, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
-  import { app, questMapsAll } from '../lib/stores/app.svelte';
+  import { app, questMapsAll, STATUS_LABEL } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
 
@@ -72,14 +73,6 @@
     else bookmarks.add({ kind: 'Quests', group: task.trader.name, label: task.name, route });
   }
 
-  function objectiveItems(o: Objective): ItemRef[] {
-    if (o.__typename === 'TaskObjectiveItem') return o.items ?? [];
-    if (o.__typename === 'TaskObjectiveMark' && o.markerItem) return [o.markerItem];
-    if (o.__typename === 'TaskObjectiveUseItem') return o.useAny ?? [];
-    return [];
-  }
-  const addToCart = (o: Objective, item: ItemRef) =>
-    cart.add(item, o.__typename === 'TaskObjectiveItem' ? (o.count ?? 1) : 1, !!o.foundInRaid, `Quest: ${task.name}`);
 
   const onMarkerClick = (m: MarkerSpec) => (selected = m.id);
 </script>
@@ -114,7 +107,8 @@
       </div>
     </div>
     <div class="tags">
-      <span class="tag" class:good={status === 'available'} class:warn={status === 'locked'}>{status}</span>
+      {#if STATUS_LABEL[status]}<span class="tag" class:good={status === 'available'} class:warn={status === 'started'}>{STATUS_LABEL[status]}</span>{/if}
+          {#if status !== 'completed'}<button class:on={app.startedSet.has(task.id)} onclick={() => app.setStarted(task.id)} title="Accepted in game">{app.startedSet.has(task.id) ? 'Started' : 'Start'}</button>{/if}
       {#if task.kappaRequired}<span class="tag">Kappa</span>{/if}
       {#if task.lightkeeperRequired}<span class="tag">Lightkeeper</span>{/if}
       {#if task.factionName && task.factionName !== 'Any'}<span class="tag">{task.factionName} only</span>{/if}
@@ -146,14 +140,7 @@
             {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
               <div class="muted small">Quest item: {o.questItem.name}</div>
             {/if}
-            {#each objectiveItems(o) as item, i (i)}
-              <div class="item">
-                {#if item.iconLink}<img src={item.iconLink} alt="" width="28" height="28" loading="lazy" />{/if}
-                <span>{o.count && o.__typename === 'TaskObjectiveItem' ? `${o.count}× ` : ''}{item.name}</span>
-                {#if o.foundInRaid}<span class="tag warn">FIR</span>{/if}
-                <button class="mini" title="Add to cart" onclick={() => addToCart(o, item)}>+ Cart</button>
-              </div>
-            {/each}
+            <ObjectiveItems {o} {task} />
             {#if o.requiredKeys?.length}
               <div class="muted small">
                 Keys: {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
@@ -184,7 +171,7 @@
           <li>
             <a href={href('quests', p.req.task!.id)}>{p.req.task!.name}</a>
             <span class="muted small">{p.req.status.join('/')}</span>
-            {#if p.t}<span class="tag" class:good={app.questStatus(p.t) === 'completed'}>{app.questStatus(p.t)}</span>{/if}
+            {#if p.t && STATUS_LABEL[app.questStatus(p.t)]}<span class="tag" class:good={app.questStatus(p.t) === 'completed'}>{STATUS_LABEL[app.questStatus(p.t)]}</span>{/if}
           </li>
         {/each}
       </ul>

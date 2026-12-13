@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { findMapConfig } from '../lib/api/tarkovdev';
+  import { findMapConfig, loadLooseLoot, type LooseLoot } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import MapPicker from '../lib/components/MapPicker.svelte';
   import ExtractPanel from '../lib/components/ExtractPanel.svelte';
-  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, pinMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
-  import { pinsOn } from '../lib/stores/squad.svelte';
+  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, valuableLooseMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
+  import { loot } from '../lib/stores/loot.svelte';
   import { href, router } from '../lib/stores/router.svelte';
 
-  type QuestScope = 'tracked' | 'available' | 'all';
+  type QuestScope = 'tracked' | 'started' | 'available' | 'all';
 
   const mapName = $derived(router.route.parts[1]);
   // Hide duplicate variants (night factory etc.) from the picker; they share a map image.
@@ -49,6 +49,7 @@
       if (s === 'completed' || s === 'other-faction') return false;
       if (scope === 'tracked' && !app.trackedSet.has(t.id)) return false;
       if (scope === 'available' && s !== 'available') return false;
+      if (scope === 'started' && s !== 'started') return false;
       return questHasMarkersOn(t, gameMap.id);
     });
   });
@@ -63,9 +64,30 @@
   // Plain pings here: quest area outlines cluttered small maps (Factory). The
   // Raid Planner still draws the area of each stop on the route.
   const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet).map((m) => ({ ...m, outline: undefined })) : []);
-  const pins = $derived(gameMap ? pinMarkers(pinsOn(gameMap.normalizedName)) : []);
-  const markers = $derived([...baseMarkers, ...qMarkers, ...pins]);
-  const shown = $derived(new Set<LayerId>([...visible, 'pin']));
+  // Valuable loose loot: needs the items (prices) and loose-loot files, so
+  // they load only once the layer is switched on.
+  let loose = $state<LooseLoot | null>(null);
+  const wantLoose = $derived(visible.has('loot-loose'));
+  $effect(() => {
+    void app.mode;
+    loose = null;
+  });
+  $effect(() => {
+    if (!wantLoose) return;
+    loot.ensure();
+    if (!loose) loadLooseLoot(app.mode).then((l) => (loose = l)).catch(() => {});
+  });
+  const looseMarkers = $derived.by(() => {
+    if (!wantLoose || !gameMap || !loose || !loot.data) return [];
+    return valuableLooseMarkers(loose[gameMap.id] ?? [], (id) => {
+      const it = loot.byId.get(id);
+      if (!it) return null;
+      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
+      const trader = Math.max(0, ...it.sellTo.map((o) => o.priceRUB));
+      return { value: Math.max(flea, trader), name: it.shortName || it.name };
+    });
+  });
+  const markers = $derived([...baseMarkers, ...qMarkers, ...looseMarkers]);
   const counts = $derived.by(() => {
     const c: Partial<Record<LayerId, number>> = {};
     for (const m of markers) c[m.layer] = (c[m.layer] ?? 0) + 1;
@@ -86,7 +108,22 @@
 
   const groups = [...new Set(LAYERS.map((l) => l.group))];
   // Enemy types that only exist on some maps: listed only where present.
-  const OPTIONAL = new Set<LayerId>(['spawn-cultist', 'spawn-raider', 'spawn-rogue', 'spawn-bd']);
+  const OPTIONAL = new Set<LayerId>([
+    'spawn-cultist',
+    'spawn-raider',
+    'spawn-rogue',
+    'spawn-bd',
+    'btr',
+    'hazard',
+    'switch',
+    'stationary',
+    'cont-stash',
+    'cont-safe',
+    'cont-weapon',
+    'cont-tech',
+    'cont-med',
+    'cont-food',
+  ]);
   const currentRoute = $derived(`#/${router.route.raw}`);
   const existing = $derived(bookmarks.list.find((b) => b.route === currentRoute));
   function bookmark() {
@@ -129,7 +166,7 @@
         map={gameMap}
         {config}
         {markers}
-        visible={shown}
+        {visible}
         {focus}
         selected={selected?.id ?? null}
         onMarkerClick={(m) => (selected = selected?.id === m.id ? null : m)}
@@ -173,8 +210,9 @@
       </div>
 
       {#each groups as g (g)}
-        <h4>{g}</h4>
-        {#each LAYERS.filter((l) => l.group === g && ((counts[l.id] ?? 0) > 0 || !OPTIONAL.has(l.id))) as l (l.id)}
+        {@const shownLayers = LAYERS.filter((l) => l.group === g && ((counts[l.id] ?? 0) > 0 || !OPTIONAL.has(l.id)))}
+        {#if shownLayers.length}<h4>{g}</h4>{/if}
+        {#each shownLayers as l (l.id)}
           <button class="layer" class:off={!visible.has(l.id)} onclick={() => toggleLayer(l.id)}>
             <span class="dot" style:background={l.color}></span>
             <span class="name">{l.label}</span>
@@ -185,7 +223,7 @@
 
       <h4>Quests on this map</h4>
       <div class="row seg">
-        {#each ['tracked', 'available', 'all'] as const as s (s)}
+        {#each ['tracked', 'started', 'available', 'all'] as const as s (s)}
           <button class:on={scope === s} onclick={() => setQuery({ quests: s })}>{s}</button>
         {/each}
       </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import SquadDots from '../lib/components/SquadDots.svelte';
+  import ObjectiveItems from '../lib/components/ObjectiveItems.svelte';
   import { squad } from '../lib/stores/squad.svelte';
   // Quest info page (wiki-style): objectives, rewards, dialogue and guide.
   // Quest data comes from tarkov.dev; dialogue, guide text and pictures from
@@ -9,7 +10,7 @@
   import { loadWikiQuest, wikiTitle, type WikiImage, type WikiQuest } from '../lib/api/wiki';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import { objectivePositions, questMarkers, type LayerId } from '../lib/map/markers';
-  import { app, questLoyalty, questMaps, questMapsAll, wikiFacts } from '../lib/stores/app.svelte';
+  import { app, questLoyalty, questMaps, questMapsAll, wikiFacts, STATUS_LABEL } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href } from '../lib/stores/router.svelte';
 
@@ -91,14 +92,6 @@
     else bookmarks.add({ kind: 'Quests', group: task.trader.name, label: task.name, route });
   }
 
-  function objectiveItems(o: Objective): ItemRef[] {
-    if (o.__typename === 'TaskObjectiveItem') return o.items ?? [];
-    if (o.__typename === 'TaskObjectiveMark' && o.markerItem) return [o.markerItem];
-    if (o.__typename === 'TaskObjectiveUseItem') return o.useAny ?? [];
-    return [];
-  }
-  const addToCart = (o: Objective, item: ItemRef) =>
-    cart.add(item, o.__typename === 'TaskObjectiveItem' ? (o.count ?? 1) : 1, !!o.foundInRaid, `Quest: ${task.name}`);
 
   const num = (n: number) => n.toLocaleString('en-US');
   const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
@@ -173,14 +166,7 @@
               {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
                 <div class="muted small">Quest item: {o.questItem.name}</div>
               {/if}
-              {#each objectiveItems(o) as item, i (i)}
-                <div class="item">
-                  {#if item.iconLink}<img src={item.iconLink} alt="" width="28" height="28" loading="lazy" />{/if}
-                  <span>{o.count && o.__typename === 'TaskObjectiveItem' ? `${o.count}× ` : ''}{item.name}</span>
-                  {#if o.foundInRaid}<span class="tag warn">FIR</span>{/if}
-                  <button class="mini" title="Add to cart" onclick={() => addToCart(o, item)}>+ Cart</button>
-                </div>
-              {/each}
+              <ObjectiveItems {o} {task} />
               {#if o.requiredKeys?.length}
                 <div class="muted small">
                   Keys: {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
@@ -203,14 +189,7 @@
               {#if o.__typename === 'TaskObjectiveQuestItem' && o.questItem}
                 <div class="muted small">Quest item: {o.questItem.name}</div>
               {/if}
-              {#each objectiveItems(o) as item, i (i)}
-                <div class="item">
-                  {#if item.iconLink}<img src={item.iconLink} alt="" width="28" height="28" loading="lazy" />{/if}
-                  <span>{o.count && o.__typename === 'TaskObjectiveItem' ? `${o.count}× ` : ''}{item.name}</span>
-                  {#if o.foundInRaid}<span class="tag warn">FIR</span>{/if}
-                  <button class="mini" title="Add to cart" onclick={() => addToCart(o, item)}>+ Cart</button>
-                </div>
-              {/each}
+              <ObjectiveItems {o} {task} />
               {#if o.requiredKeys?.length}
                 <div class="muted small">
                   Keys: {o.requiredKeys.map((alt) => (alt ?? []).map((k) => k.shortName ?? k.name).join(' or ')).join(', ')}
@@ -274,7 +253,7 @@
               {#each prereqs as p, i (i)}
                 <div>
                   <a href={href('quests', p.req.task!.id)}>{p.req.task!.name}</a>
-                  {#if p.t}<span class="tag" class:good={app.questStatus(p.t) === 'completed'}>{app.questStatus(p.t)}</span>{/if}
+                  {#if p.t && STATUS_LABEL[app.questStatus(p.t)]}<span class="tag" class:good={app.questStatus(p.t) === 'completed'}>{STATUS_LABEL[app.questStatus(p.t)]}</span>{/if}
                 </div>
               {/each}
             </div>
@@ -346,7 +325,8 @@
         </dl>
 
         <div class="actions">
-          <span class="tag" class:good={status === 'available'} class:warn={status === 'locked'}>{status}</span>
+          {#if STATUS_LABEL[status]}<span class="tag" class:good={status === 'available'} class:warn={status === 'started'}>{STATUS_LABEL[status]}</span>{/if}
+          {#if status !== 'completed'}<button class:on={app.startedSet.has(task.id)} onclick={() => app.setStarted(task.id)} title="Accepted in game">{app.startedSet.has(task.id) ? 'Started' : 'Start'}</button>{/if}
           {#if status !== 'completed'}
             <button class:on={tracked} onclick={() => app.toggleTracked(task.id)}>{tracked ? 'Tracked' : 'Track'}</button>
             <button class="primary" onclick={() => app.setCompleted(task.id, true)}>Complete</button>
@@ -471,12 +451,6 @@
     font-size: 0.8rem;
     text-decoration: none;
     white-space: nowrap;
-  }
-  .item {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    margin-top: 4px;
   }
   .mini {
     padding: 1px 6px;

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import SquadLegend from '../lib/components/SquadLegend.svelte';
   import QuestDetail from './QuestDetail.svelte';
   import QuestInfo from './QuestInfo.svelte';
-  import { app, questLoyalty, questMaps, type QuestStatus } from '../lib/stores/app.svelte';
+  import { app, questLoyalty, questMaps, STATUS_LABEL, type QuestStatus } from '../lib/stores/app.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import type { Task } from '../lib/api/types';
   import { questDots, questNeededBy, squad } from '../lib/stores/squad.svelte';
@@ -13,7 +14,7 @@
 
   // List filters (kept in memory for the session; bookmarks can add URL filters later).
   let q = $state('');
-  let status = $state<QuestStatus | 'tracked' | 'shared' | 'any'>('available');
+  let status = $state<'started' | 'available' | 'completed' | 'tracked' | 'shared' | 'any'>('started');
   let trader = $state('');
   let map = $state('');
   let kappaOnly = $state(false);
@@ -31,6 +32,7 @@
         if (status === 'shared') {
           if (questNeededBy(t.id).length < 2) return false;
         } else if (status === 'tracked' ? !app.trackedSet.has(t.id) : status !== 'any' && st !== status) return false;
+        if (status === 'any' && st === 'other-faction') return false;
         if (trader && t.trader.name !== trader) return false;
         if (map && !questMaps(t).includes(map)) return false;
         if (kappaOnly && !t.kappaRequired) return false;
@@ -47,6 +49,7 @@
   }
 
   const STATUS_TAG: Record<QuestStatus, string> = {
+    started: 'warn',
     available: 'good',
     completed: '',
     locked: 'warn',
@@ -65,12 +68,12 @@
     <div class="filters">
       <input placeholder="Filter quests…" bind:value={q} />
       <select bind:value={status}>
+        <option value="started">Started</option>
         <option value="available">Available</option>
+        <option value="completed">Finished</option>
+        <option value="any">All</option>
         <option value="tracked">Tracked</option>
         {#if squad.session}<option value="shared">Shared with squad</option>{/if}
-        <option value="locked">Locked</option>
-        <option value="completed">Completed</option>
-        <option value="any">All</option>
       </select>
       <select bind:value={trader}>
         <option value="">All traders</option>
@@ -82,6 +85,8 @@
       </select>
       <label><input type="checkbox" bind:checked={kappaOnly} /> Kappa only</label>
       <span class="muted">{filtered.length} quests · level {app.progress.level}</span>
+      <span style="flex:1"></span>
+      <SquadLegend />
     </div>
 
     <table>
@@ -101,7 +106,7 @@
             <td class="muted">{loyalty(t) || '–'}</td>
             <td class="muted">{questMaps(t).map((m) => app.mapsByName.get(m)?.name ?? m).join(', ') || 'Any'}</td>
             <td class="muted">{t.minPlayerLevel ?? ''}</td>
-            <td><span class="tag {STATUS_TAG[st]}">{st}</span></td>
+            <td>{#if STATUS_LABEL[st]}<span class="tag {STATUS_TAG[st]}">{STATUS_LABEL[st]}</span>{/if}</td>
             {#if squad.session}
               <td class="dots">
                 {#each questDots(t.id) as d (d.name + d.color)}

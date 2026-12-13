@@ -19,7 +19,7 @@ export interface Pin {
 }
 
 interface ReaderState {
-  v: 2;
+  v: 3;
   lastTs: string | null;
   lastKeys: string[];
   mode: GameMode | 'other' | null;
@@ -32,7 +32,7 @@ interface ReaderState {
 }
 
 const freshState = (keep?: ReaderState): ReaderState => ({
-  v: 2,
+  v: 3,
   lastTs: null,
   lastKeys: [],
   mode: null,
@@ -44,7 +44,7 @@ const freshState = (keep?: ReaderState): ReaderState => ({
 /** 0.11.1 had no wipe detection: read everything again once, so old-character ticks get cleared. */
 function loadState(): ReaderState {
   const s = readJson<Partial<ReaderState> | null>('eft:reader', null);
-  return s?.v === 2 ? (s as ReaderState) : freshState();
+  return s?.v === 3 ? (s as ReaderState) : freshState();
 }
 
 export interface Activity {
@@ -219,9 +219,11 @@ class EftStore {
           st.logTicked[mode] = [...new Set([...(st.logTicked[mode] ?? []), ...r.all])];
           if (r.added.length) this.#log(`Completed ${name} (${tag})${r.added.length > 1 ? ` + ${r.added.length - 1} earlier quests` : ''}`);
         } else if (ev.status === 'started') {
+          app.startedFromLog(mode, ev.taskId, true);
           if (settings.s.trackStarted) app.trackFromLog(mode, ev.taskId, true);
           this.#log(`Started ${name} (${tag})`);
         } else {
+          app.startedFromLog(mode, ev.taskId, false);
           app.trackFromLog(mode, ev.taskId, false);
           this.#log(`Failed ${name} (${tag})`);
         }
@@ -244,7 +246,7 @@ class EftStore {
     app.editProgress(mode, (p) => {
       const completed = p.completed.filter((id) => !old.has(id));
       removed = p.completed.length - completed.length;
-      return { ...p, completed };
+      return { ...p, completed, started: [] };
     });
     st.finished[mode] = [];
     st.logTicked[mode] = [];

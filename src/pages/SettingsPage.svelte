@@ -40,8 +40,8 @@
     </div>
     <div class="folder">
       <span class="lbl">Screenshots</span>
-      <code class:none={!eft.screenshotsPath}>{eft.screenshotsPath || 'Not found'}</code>
-      {#if !settings.s.screenshotsPath && eft.detected?.screenshots}<span class="tag good">auto</span>{/if}
+      <code class:none={!eft.screenshotsPath || !eft.shotsExist}>{eft.screenshotsPath || 'Not found'}</code>
+      {#if !eft.shotsExist}<span class="tag warn" title="The game creates it with your first in-game screenshot">not created yet</span>{:else if !settings.s.screenshotsPath && eft.detected?.screenshots}<span class="tag good">auto</span>{/if}
       <button onclick={() => pick('screenshotsPath', 'Escape from Tarkov Screenshots folder')} disabled={!inTauri}>Change…</button>
       {#if settings.s.screenshotsPath}<button class="link" onclick={() => reset('screenshotsPath')}>Use auto</button>{/if}
     </div>
@@ -54,6 +54,9 @@
     <label><input type="checkbox" checked={settings.s.trackStarted} onchange={() => toggle('trackStarted')} /> Track quests when started in game</label>
     <label><input type="checkbox" checked={settings.s.autoMode} onchange={() => toggle('autoMode')} /> Switch PVE / PVP with the game</label>
     {#if eft.error}<p class="err">{eft.error}</p>{/if}
+    {#each Object.entries(eft.resetAt) as [m, ts] (m)}
+      <p class="muted small">{m === 'pve' ? 'PVE' : 'PVP'}: wipe/prestige found {ts.slice(0, 16)}; older logs ignored.</p>
+    {/each}
     {#if eft.lastRead}<p class="muted small">Last read {when(eft.lastRead)}{eft.currentMap ? ` · in raid: ${eft.currentMap}` : ''}</p>{/if}
     {#if eft.activity.length}
       <ul class="activity">

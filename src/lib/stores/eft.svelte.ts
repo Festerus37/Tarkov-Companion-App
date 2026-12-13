@@ -8,7 +8,7 @@ import { app } from './app.svelte';
 import { settings } from './settings.svelte';
 import { readJson, writeJson } from './persist';
 import { NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
-import { deleteShots, eftPaths, inTauri, listFiles, readLog, type EftPaths } from '../eft/native';
+import { deleteShots, eftPaths, inTauri, listFiles, pathExists, readLog, type EftPaths } from '../eft/native';
 
 export interface Pin {
   map: string;
@@ -19,9 +19,32 @@ export interface Pin {
 }
 
 interface ReaderState {
+  v: 2;
   lastTs: string | null;
   lastKeys: string[];
   mode: GameMode | 'other' | null;
+  /** Quests the logs saw finished since the last wipe/prestige, per mode. */
+  finished: Partial<Record<GameMode, string[]>>;
+  /** Quests the reader ticked (with prerequisites), so a wipe can untick them. */
+  logTicked: Partial<Record<GameMode, string[]>>;
+  /** When a wipe/prestige was spotted in the logs, per mode. */
+  resetAt: Partial<Record<GameMode, string>>;
+}
+
+const freshState = (keep?: ReaderState): ReaderState => ({
+  v: 2,
+  lastTs: null,
+  lastKeys: [],
+  mode: null,
+  finished: {},
+  logTicked: keep?.logTicked ?? {},
+  resetAt: {},
+});
+
+/** 0.11.1 had no wipe detection: read everything again once, so old-character ticks get cleared. */
+function loadState(): ReaderState {
+  const s = readJson<Partial<ReaderState> | null>('eft:reader', null);
+  return s?.v === 2 ? (s as ReaderState) : freshState();
 }
 
 export interface Activity {
@@ -40,6 +63,8 @@ class EftStore {
   status = $state<'off' | 'reading' | 'ok' | 'error'>('off');
   error = $state('');
   shotStatus = $state<'off' | 'ok' | 'error'>('off');
+  /** False until the game creates the Screenshots folder (first in-game screenshot). */
+  shotsExist = $state(true);
   activity = $state<Activity[]>(readJson('eft:activity', []));
   lastRead = $state<number | null>(null);
   /** Map of the raid you're in (normalizedName), from the logs. */
@@ -51,7 +76,7 @@ class EftStore {
   logsPath = $derived(settings.s.logsPath || this.detected?.logs || '');
   screenshotsPath = $derived(settings.s.screenshotsPath || this.detected?.screenshots || '');
 
-  #state: ReaderState = readJson('eft:reader', { lastTs: null, lastKeys: [], mode: null });
+  #state: ReaderState = loadState();
   #carry = new Map<string, string>();
   #offsets = new Map<string, number>();
   #lastList = 0;
@@ -178,10 +203,21 @@ class EftStore {
         const mode = st.mode ?? app.mode;
         const name = app.tasksById.get(ev.taskId)?.name;
         if (!name) continue; // not a quest we know
+        // Manual reset / prestige in the app: older log lines no longer count.
+        const cutoff = readJson<string | null>(`eft:cutoff:${mode}`, null);
+        if (cutoff && ev.ts < cutoff) continue;
         const tag = mode === 'pve' ? 'PVE' : 'PVP';
+        const finished = (st.finished[mode] ??= []);
+        if (ev.status === 'started' && (finished.includes(ev.taskId) || (st.logTicked[mode] ?? []).includes(ev.taskId))) {
+          // A finished quest started again only happens after a wipe or prestige:
+          // everything the logs ticked before this point belonged to the old character.
+          this.#wipe(mode, ev.ts);
+        }
         if (ev.status === 'finished') {
-          const added = app.completeFromLog(mode, ev.taskId, settings.s.completePrereqs);
-          if (added.length) this.#log(`Completed ${name} (${tag})${added.length > 1 ? ` + ${added.length - 1} earlier quests` : ''}`);
+          (st.finished[mode] ??= []).push(ev.taskId);
+          const r = app.completeFromLog(mode, ev.taskId, settings.s.completePrereqs);
+          st.logTicked[mode] = [...new Set([...(st.logTicked[mode] ?? []), ...r.all])];
+          if (r.added.length) this.#log(`Completed ${name} (${tag})${r.added.length > 1 ? ` + ${r.added.length - 1} earlier quests` : ''}`);
         } else if (ev.status === 'started') {
           if (settings.s.trackStarted) app.trackFromLog(mode, ev.taskId, true);
           this.#log(`Started ${name} (${tag})`);
@@ -201,9 +237,31 @@ class EftStore {
     }
   }
 
+  #wipe(mode: GameMode, ts: string) {
+    const st = this.#state;
+    const old = new Set(st.logTicked[mode] ?? []);
+    let removed = 0;
+    app.editProgress(mode, (p) => {
+      const completed = p.completed.filter((id) => !old.has(id));
+      removed = p.completed.length - completed.length;
+      return { ...p, completed };
+    });
+    st.finished[mode] = [];
+    st.logTicked[mode] = [];
+    st.resetAt[mode] = ts;
+    this.#log(`Wipe or prestige found in ${mode === 'pve' ? 'PVE' : 'PVP'} logs (${ts.slice(0, 10)}): cleared ${removed} quests from the old character`);
+  }
+
+  /** When the logs last showed a wipe/prestige, per mode. */
+  get resetAt() {
+    return this.#state.resetAt;
+  }
+
   async readShots() {
     if (!this.screenshotsPath) return;
     try {
+      this.shotsExist = await pathExists(this.screenshotsPath);
+      if (!this.shotsExist) return;
       const files = await listFiles(this.screenshotsPath, 'png', this.#shotsSince);
       for (const f of files.sort((a, b) => a.modified_ms - b.modified_ms)) {
         if (this.#seenShots.has(f.name)) continue;
@@ -242,7 +300,7 @@ class EftStore {
 
   /** Forget what was read: the next start reads every log again. */
   resetReader() {
-    this.#state = { lastTs: null, lastKeys: [], mode: null };
+    this.#state = freshState(this.#state);
     writeJson('eft:reader', this.#state);
     this.restart();
   }

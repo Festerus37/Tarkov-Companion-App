@@ -148,11 +148,13 @@ class AppState {
 
   /** Wipe: clears quests and objectives, keeps faction and prestige. */
   resetProgress() {
+    markLogCutoff(this.mode);
     this.progress = { ...emptyProgress(), name: this.progress.name, faction: this.progress.faction, prestige: this.progress.prestige };
     this.saveProgress();
   }
   /** Prestige: same as a reset, but bumps the prestige counter. */
   prestigeUp() {
+    markLogCutoff(this.mode);
     const prestige = this.progress.prestige + 1;
     this.progress = { ...emptyProgress(), name: this.progress.name, faction: this.progress.faction, prestige };
     this.saveProgress();
@@ -171,7 +173,7 @@ class AppState {
   }
 
   /** Quest finished in game. With prereqs, quests it needed finished are ticked too. Returns the ids newly ticked. */
-  completeFromLog(mode: GameMode, taskId: string, prereqs: boolean): string[] {
+  completeFromLog(mode: GameMode, taskId: string, prereqs: boolean): { added: string[]; all: string[] } {
     const ids = new Set([taskId]);
     if (prereqs) {
       const walk = (id: string) => {
@@ -189,7 +191,7 @@ class AppState {
       added = [...ids].filter((id) => !p.completed.includes(id));
       return { ...p, completed: [...p.completed, ...added], tracked: p.tracked.filter((id) => !ids.has(id)) };
     });
-    return added;
+    return { added, all: [...ids] };
   }
 
   trackFromLog(mode: GameMode, taskId: string, on: boolean) {
@@ -237,6 +239,13 @@ class AppState {
   questStatus(task: Task): QuestStatus {
     return this.statusById.get(task.id) ?? 'locked';
   }
+}
+
+/** After a manual reset/prestige the log reader ignores quest events from before now. */
+function markLogCutoff(mode: GameMode) {
+  const d = new Date();
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  writeJson(`eft:cutoff:${mode}`, `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`);
 }
 
 export type QuestStatus = 'completed' | 'available' | 'locked' | 'other-faction';

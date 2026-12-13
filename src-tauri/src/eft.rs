@@ -12,6 +12,8 @@ use std::time::UNIX_EPOCH;
 pub struct EftPaths {
     pub logs: Option<String>,
     pub screenshots: Option<String>,
+    /// The game only creates the Screenshots folder on the first in-game screenshot.
+    pub screenshots_exists: bool,
     /// Where the logs folder was found (registry, steam, default).
     pub logs_source: Option<String>,
 }
@@ -123,9 +125,8 @@ pub fn find_paths(documents: Option<PathBuf>) -> EftPaths {
     }
     if let Some(docs) = documents {
         let shots = docs.join("Escape from Tarkov").join("Screenshots");
-        if shots.is_dir() {
-            res.screenshots = Some(shots.to_string_lossy().into_owned());
-        }
+        res.screenshots_exists = shots.is_dir();
+        res.screenshots = Some(shots.to_string_lossy().into_owned());
     }
     res
 }
@@ -138,7 +139,8 @@ fn modified_ms(m: &fs::Metadata) -> u64 {
 pub fn list_files(dir: &str, ext: &str, since_ms: u64) -> Result<Vec<FileEntry>, String> {
     let root = Path::new(dir);
     if !root.is_dir() {
-        return Err(format!("folder not found: {dir}"));
+        // Not created yet (screenshots) or gone: nothing to list.
+        return Ok(Vec::new());
     }
     let ext = ext.to_ascii_lowercase();
     let mut out = Vec::new();

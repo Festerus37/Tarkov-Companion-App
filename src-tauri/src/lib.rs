@@ -102,6 +102,11 @@ async fn eft_read_log(path: String, offset: u64) -> Result<eft::FileChunk, Strin
 }
 
 #[tauri::command]
+fn eft_path_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_dir()
+}
+
+#[tauri::command]
 fn eft_delete_shots(paths: Vec<String>) -> u32 {
     eft::delete_shots(&paths)
 }
@@ -111,7 +116,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![http_request, eft_paths, eft_list_files, eft_read_log, eft_delete_shots])
+        .invoke_handler(tauri::generate_handler![http_request, eft_paths, eft_list_files, eft_read_log, eft_delete_shots, eft_path_exists])
         .run(tauri::generate_context!())
         .expect("error while running Tarkov Companion");
 }

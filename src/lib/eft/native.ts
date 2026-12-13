@@ -6,6 +6,7 @@ export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in
 export interface EftPaths {
   logs: string | null;
   screenshots: string | null;
+  screenshots_exists: boolean;
   logs_source: string | null;
 }
 export interface FileEntry {
@@ -16,6 +17,7 @@ export interface FileEntry {
 }
 
 export const eftPaths = () => invoke<EftPaths>('eft_paths');
+export const pathExists = (path: string) => invoke<boolean>('eft_path_exists', { path });
 export const listFiles = (dir: string, ext: string, sinceMs: number) => invoke<FileEntry[]>('eft_list_files', { dir, ext, sinceMs });
 export const readLog = (path: string, offset: number) => invoke<{ text: string; size: number }>('eft_read_log', { path, offset });
 

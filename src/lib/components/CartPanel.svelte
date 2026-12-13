@@ -4,14 +4,15 @@
   import { squad } from '../stores/squad.svelte';
   let { onclose }: { onclose: () => void } = $props();
   // Squadmates' carts, shown under yours while the shared cart is on.
-  const mates = $derived(squad.session && squad.shareCart ? squad.others.filter((m) => m.data?.cart?.length) : []);
+  const withItems = $derived(squad.session ? squad.others.filter((m) => m.data?.cart?.length) : []);
+  const mates = $derived(squad.shareCart ? withItems : []);
 </script>
 
 <aside>
   <div class="head">
     <h3>Cart</h3>
-    {#if squad.session}
-      <label class="share"><input type="checkbox" checked={squad.shareCart} onchange={(e) => squad.setShareCart(e.currentTarget.checked)} /> Shared</label>
+    {#if withItems.length}
+      <label class="share"><input type="checkbox" checked={squad.shareCart} onchange={(e) => squad.setShareCart(e.currentTarget.checked)} /> Shared cart</label>
     {/if}
     <button onclick={onclose}>Close</button>
   </div>

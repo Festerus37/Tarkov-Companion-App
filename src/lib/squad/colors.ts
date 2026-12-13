@@ -5,7 +5,7 @@ export const SLOT_COLORS = [
   { name: 'Navy', hex: '#3a62d9' },
   { name: 'Orange', hex: '#f2902e' },
   { name: 'Green', hex: '#3fc27a' },
-  { name: 'Pink', hex: '#e2579f' },
+  { name: 'Yellow', hex: '#ecd23f' },
   { name: 'Silver', hex: '#cfd6e0' },
 ] as const;
 

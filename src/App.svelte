@@ -21,6 +21,7 @@
   import Tour from './lib/tour/Tour.svelte';
   import { readJson, writeJson } from './lib/stores/persist';
   import ShotKeyPrompt from './lib/components/ShotKeyPrompt.svelte';
+  import { updater } from './lib/stores/updater.svelte';
   import { i18n } from './lib/i18n/index.svelte';
   import StatsCapture from './lib/stats/StatsCapture.svelte';
   import { stats } from './lib/stats/stats.svelte';
@@ -34,6 +35,7 @@
   if (!mini) {
     squad.start();
     void eft.start();
+    void updater.start();
   }
 
   // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
@@ -134,6 +136,17 @@
   <Onboarding ondone={() => (onboarded = true)} />
 {/if}
 <Tour />
+{#if !mini && !updater.dismissed && (updater.phase === 'ready' || updater.phase === 'installing')}
+  <div class="update">
+    {#if updater.phase === 'installing'}
+      <span>{_('Updating to')} {updater.version}…</span>
+    {:else}
+      <span>{_('New version')} <b>{updater.version}</b></span>
+      <button class="primary" onclick={() => updater.install()}>{_('Update and restart')}</button>
+      <button onclick={() => (updater.dismissed = true)}>{_('Later')}</button>
+    {/if}
+  </div>
+{/if}
 {#if shotKeyOpen}<ShotKeyPrompt ondone={shotKeyDone} onlater={() => (shotKey = 'later')} />{/if}
 {#if stats.open && !mini}<StatsCapture />{/if}
 
@@ -166,5 +179,22 @@
     border-radius: 6px;
     z-index: 2000;
     font-size: 0.85rem;
+  }
+  .update {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 3500;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    box-shadow: 0 8px 30px #000a;
+  }
+  .update b {
+    color: var(--accent);
   }
 </style>

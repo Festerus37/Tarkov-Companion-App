@@ -1,0 +1,86 @@
+name: Release
+
+# Every push to main whose version (src-tauri/tauri.conf.json) has no release
+# yet builds the installer and publishes GitHub Release v<version> with
+# latest.json, which installed apps check for updates. So: bump the version,
+# merge to main, done. Pushes without a version bump do nothing.
+#
+# Needs repo secrets TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (updates are signed; the app only
+# installs packages signed with that key). The repo must be public, or the
+# app can't download the update.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Already released?
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "v$v is already released; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Restore last good data snapshot
+        if: steps.ver.outputs.skip != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: public/snapshot
+          key: snapshot-${{ github.run_id }}
+          restore-keys: snapshot-
+
+      - name: Fetch fresh data snapshot from tarkov.dev
+        if: steps.ver.outputs.skip != 'true'
+        continue-on-error: true
+        run: node --experimental-strip-types scripts/fetch-snapshot.ts
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.ver.outputs.skip != 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+        if: steps.ver.outputs.skip != 'true'
+
+      - run: npm run check
+        if: steps.ver.outputs.skip != 'true'
+
+      - uses: tauri-apps/tauri-action@v0
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Tarkov Companion v__VERSION__
+          releaseBody: Download the Setup .exe below. Installed apps update themselves.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

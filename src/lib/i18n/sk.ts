@@ -510,4 +510,11 @@ export const SK: Record<string, string> = {
   "Drawers & filing cabinets": "Šuplíky a kartotéky",
   "Wooden crates": "Drevené debny",
   "Dead bodies": "Mŕtve telá",
+  "Updating to": "Aktualizujem na",
+  "New version": "Nová verzia",
+  "Update and restart": "Aktualizovať a reštartovať",
+  "Version": "Verzia",
+  "Update to": "Aktualizovať na",
+  "Check for updates": "Skontrolovať aktualizácie",
+  "Up to date": "Aktuálna verzia",
 };

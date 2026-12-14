@@ -8,6 +8,7 @@
   import { i18n, type Lang } from '../lib/i18n/index.svelte';
   import { app } from '../lib/stores/app.svelte';
   import { tour } from '../lib/tour/tourState.svelte';
+  import { updater } from '../lib/stores/updater.svelte';
   function setLang(l: Lang) {
     if (l === i18n.lang) return;
     i18n.set(l);
@@ -36,6 +37,23 @@
 
 <div class="scroll-page settings">
   <h1>{_('Settings')}</h1>
+
+  {#if inTauri}
+    <section>
+      <h2>{_('Version')} {updater.current}</h2>
+      <div class="langs">
+        {#if updater.phase === 'ready'}
+          <button class="primary" onclick={() => updater.install()}>{_('Update to')} {updater.version}</button>
+        {:else if updater.phase === 'installing'}
+          <span>{_('Updating to')} {updater.version}…</span>
+        {:else}
+          <button disabled={updater.phase === 'checking'} onclick={() => updater.check()}>{_('Check for updates')}</button>
+          {#if updater.phase === 'none'}<span class="muted">{_('Up to date')}</span>{/if}
+          {#if updater.phase === 'error'}<span class="bad">{updater.error}</span>{/if}
+        {/if}
+      </div>
+    </section>
+  {/if}
 
   <section>
     <h2>{_('Language')}</h2>
@@ -205,5 +223,8 @@
   }
   .small {
     font-size: 0.8rem;
+  }
+  .bad {
+    color: var(--bad);
   }
 </style>

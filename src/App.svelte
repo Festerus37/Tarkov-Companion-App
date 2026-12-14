@@ -1,13 +1,39 @@
 <script lang="ts">
+  import { t as _ } from './lib/i18n/index.svelte';
   import Header from './lib/components/Header.svelte';
   import { app } from './lib/stores/app.svelte';
   import { router } from './lib/stores/router.svelte';
   import Home from './pages/Home.svelte';
   import MapsPage from './pages/MapsPage.svelte';
   import QuestsPage from './pages/QuestsPage.svelte';
-  import Placeholder from './pages/Placeholder.svelte';
+  import PlannerPage from './pages/PlannerPage.svelte';
+  import EnemiesPage from './pages/EnemiesPage.svelte';
+  import StoryPage from './pages/StoryPage.svelte';
+  import SquadPage from './pages/SquadPage.svelte';
+  import SettingsPage from './pages/SettingsPage.svelte';
+  import LootPage from './pages/LootPage.svelte';
+  import HideoutPage from './pages/HideoutPage.svelte';
+  import { squad } from './lib/stores/squad.svelte';
+  import { eft } from './lib/stores/eft.svelte';
+  import MiniPage from './pages/MiniPage.svelte';
+  import { isMiniWindow } from './lib/mini';
+  import Onboarding from './lib/components/Onboarding.svelte';
+  import Tour from './lib/tour/Tour.svelte';
+  import { readJson } from './lib/stores/persist';
+  import { i18n } from './lib/i18n/index.svelte';
+  import StatsCapture from './lib/stats/StatsCapture.svelte';
+  import { stats } from './lib/stats/stats.svelte';
+  import { tour } from './lib/tour/tourState.svelte';
+  import { inTauri } from './lib/eft/native';
 
+  // The always-on-top mini window only shows objectives; syncing and log
+  // reading run once, in the main window.
+  const mini = isMiniWindow();
   void app.load();
+  if (!mini) {
+    squad.start();
+    void eft.start();
+  }
 
   // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
   $effect(() => {
@@ -23,8 +49,20 @@
   });
 
   const section = $derived(router.route.parts[0] ?? '');
+  let onboarded = $state(mini || readJson('onboarded', false));
+  document.documentElement.lang = i18n.lang;
+  // Weekly stats reminder, once per app start, never on top of the intro or tour.
+  let statsAsked = false;
+  $effect(() => {
+    if (mini || statsAsked || !inTauri || !onboarded || tour.active || !app.data || !readJson('tourDone', false)) return;
+    statsAsked = true;
+    if (stats.due) setTimeout(() => !tour.active && (stats.open = true), 4000);
+  });
 </script>
 
+{#if mini}
+  <MiniPage />
+{:else}
 <Header />
 
 <main>
@@ -34,43 +72,56 @@
     <div class="loading">
       {#if app.error}
         {#if /unavailable|HTTP (422|5\d\d)/i.test(app.error)}
-          <p>tarkov.dev's data server is down right now. This is on their side, not yours.</p>
-          <p class="muted small">The app retries automatically every 2 minutes. Details: {app.error}</p>
+          <p>{_('tarkov.dev\'s data server is down right now. This is on their side, not yours.')}</p>
+          <p class="muted small">{_('The app retries automatically every 2 minutes. Details:')} {app.error}</p>
         {:else}
-          <p>Couldn't load game data from tarkov.dev: {app.error}</p>
+          <p>{_('Couldn\'t load game data from tarkov.dev:')} {app.error}</p>
         {/if}
-        <button onclick={() => app.load(true)}>Retry now</button>
+        <button onclick={() => app.load(true)}>{_('Retry now')}</button>
       {:else}
-        <p class="muted">Loading {app.mode === 'pve' ? 'PVE' : 'PVP'} {app.progressMsg || 'data'} from tarkov.dev…</p>
-        <p class="muted small">The first load can take up to a minute. After that it's cached on this PC.</p>
+        <p class="muted">{_('Loading')} {app.mode === 'pve' ? 'PVE' : 'PVP'} {app.progressMsg || 'data'} {_('from tarkov.dev…')}</p>
+        <p class="muted small">{_('The first load can take up to a minute. After that it\'s cached on this PC.')}</p>
       {/if}
     </div>
+  {:else if section === 'settings'}
+    <SettingsPage />
+  {:else if section === 'squad'}
+    <SquadPage />
   {:else if section === 'maps'}
     <MapsPage />
   {:else if section === 'quests'}
     <QuestsPage />
   {:else if section === 'planner'}
-    <Placeholder title="Raid Planner" note="Pick tracked quests, choose a spawn, get a rough route to exfil. Next up after maps and quests." />
+    <PlannerPage />
   {:else if section === 'loot'}
-    <Placeholder title="Loot" note="In-game category tree with known spawn locations. Planned." />
+    <LootPage />
   {:else if section === 'hideout'}
-    <Placeholder title="Hideout" note="Per-station upgrade columns with item requirements. Planned." />
+    <HideoutPage />
   {:else if section === 'enemies'}
-    <Placeholder title="Enemies" note="Bosses, raiders and guards with spawn chances per map. Planned." />
+    <EnemiesPage />
+  {:else if section === 'story'}
+    <StoryPage />
   {:else}
     <Home />
   {/if}
   {#snippet failed(error, reset)}
     <div class="loading">
-      <p>Something broke on this page: {error instanceof Error ? error.message : String(error)}</p>
-      <button onclick={() => { reset(); location.hash = '#/'; }}>Back to home</button>
+      <p>{_('Something broke on this page:')} {error instanceof Error ? error.message : String(error)}</p>
+      <button onclick={() => { reset(); location.hash = '#/'; }}>{_('Back to home')}</button>
     </div>
   {/snippet}
   </svelte:boundary>
 </main>
+{/if}
 
-{#if app.data && app.stale}
-  <div class="toast">tarkov.dev unreachable: showing saved data from {new Date(app.savedAt ?? 0).toLocaleString()}. Retrying every 10 minutes.</div>
+{#if !onboarded}
+  <Onboarding ondone={() => (onboarded = true)} />
+{/if}
+<Tour />
+{#if stats.open && !mini}<StatsCapture />{/if}
+
+{#if !mini && app.data && app.stale}
+  <div class="toast">{_('tarkov.dev unreachable: showing saved data from')} {new Date(app.savedAt ?? 0).toLocaleString()}{_('. Retrying every 10 minutes.')}</div>
 {/if}
 
 <style>

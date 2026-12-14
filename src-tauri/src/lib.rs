@@ -4,13 +4,25 @@
 // fetch(): the webview is subject to CORS and CSP rules (which broke data
 // loading in v0.1), Rust is not. Only a fixed list of hosts is allowed.
 //
-// Planned native pieces (all read-only, never game memory/network):
-//   - log reader: watch the Tarkov "Logs" folder for quest/raid events
-//   - squad sync client (Supabase)
+// Other native pieces (read-only, never game memory/network):
+//   - eft.rs: reads Tarkov's Logs and Screenshots folders (read-only)
 
 use std::time::Duration;
+use tauri::Manager;
 
-const ALLOWED_HOSTS: &[&str] = &["json.tarkov.dev", "api.tarkov.dev", "assets.tarkov.dev", "raw.githubusercontent.com"];
+mod eft;
+
+const ALLOWED_HOSTS: &[&str] = &[
+    "json.tarkov.dev",
+    "api.tarkov.dev",
+    "assets.tarkov.dev",
+    "raw.githubusercontent.com",
+    "escapefromtarkov.fandom.com",
+    // Squad sync (Supabase, public "publishable" key only).
+    "yimfbtjzbzhvmokfppeb.supabase.co",
+];
+/// Request headers the webview may set (Supabase needs its public key in `apikey`).
+const ALLOWED_HEADERS: &[&str] = &["apikey"];
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
@@ -26,14 +38,18 @@ fn client() -> &'static reqwest::Client {
 
 /// GET (no body) or POST (JSON body) a URL on an allowed host; returns the response text.
 #[tauri::command]
-async fn http_request(url: String, body: Option<String>) -> Result<String, String> {
+async fn http_request(
+    url: String,
+    body: Option<String>,
+    headers: Option<std::collections::HashMap<String, String>>,
+) -> Result<String, String> {
     let parsed = reqwest::Url::parse(&url).map_err(|e| format!("bad URL {url}: {e}"))?;
     let host = parsed.host_str().unwrap_or_default().to_string();
     if parsed.scheme() != "https" || !ALLOWED_HOSTS.contains(&host.as_str()) {
         return Err(format!("host not allowed: {host}"));
     }
 
-    let req = match body {
+    let mut req = match body {
         Some(b) => client()
             .post(parsed)
             .header("Content-Type", "application/json")
@@ -41,6 +57,11 @@ async fn http_request(url: String, body: Option<String>) -> Result<String, Strin
             .body(b),
         None => client().get(parsed),
     };
+    for (k, v) in headers.unwrap_or_default() {
+        if ALLOWED_HEADERS.contains(&k.to_ascii_lowercase().as_str()) {
+            req = req.header(k, v);
+        }
+    }
     let res = req.send().await.map_err(|e| format!("{host}: {}", describe(&e)))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| format!("{host}: reading response failed: {e}"))?;
@@ -65,11 +86,48 @@ fn describe(e: &reqwest::Error) -> String {
     msg
 }
 
+#[tauri::command]
+fn eft_paths(app: tauri::AppHandle) -> eft::EftPaths {
+    eft::find_paths(app.path().document_dir().ok())
+}
+
+#[tauri::command]
+async fn eft_list_files(dir: String, ext: String, since_ms: u64) -> Result<Vec<eft::FileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || eft::list_files(&dir, &ext, since_ms)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn eft_read_log(path: String, offset: u64) -> Result<eft::FileChunk, String> {
+    tauri::async_runtime::spawn_blocking(move || eft::read_from(&path, offset)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn eft_path_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_dir()
+}
+
+#[tauri::command]
+fn eft_delete_shots(paths: Vec<String>) -> u32 {
+    eft::delete_shots(&paths)
+}
+
+#[tauri::command]
+async fn eft_read_image(path: String, dir: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || eft::read_image(&path, &dir)).await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn eft_delete_image(path: String, dir: String) -> bool {
+    eft::delete_image(&path, &dir)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![http_request])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![http_request, eft_paths, eft_list_files, eft_read_log, eft_delete_shots, eft_path_exists, eft_read_image, eft_delete_image])
         .run(tauri::generate_context!())
         .expect("error while running Tarkov Companion");
 }
@@ -80,7 +138,7 @@ mod tests {
 
     #[test]
     fn rejects_other_hosts() {
-        let r = tauri::async_runtime::block_on(http_request("https://example.com/".into(), None));
+        let r = tauri::async_runtime::block_on(http_request("https://example.com/".into(), None, None));
         assert!(r.unwrap_err().contains("not allowed"));
     }
 
@@ -90,6 +148,7 @@ mod tests {
     fn fetches_map_config() {
         let r = tauri::async_runtime::block_on(http_request(
             "https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json".into(),
+            None,
             None,
         ));
         assert!(r.unwrap().contains("svgPath"));

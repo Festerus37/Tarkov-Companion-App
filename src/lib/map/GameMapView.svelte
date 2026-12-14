@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Interactive map: tarkov.dev SVG (or tiles) as the base, our markers on top.
   // Markers are drawn on a canvas (preferCanvas) so hundreds of them stay cheap
   // on a weak PC. Re-create this component (with {#key}) when the map changes.
@@ -7,8 +8,9 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import type { GameMap } from '../api/types';
   import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
-  import { configBounds, makeCrs, toLatLng } from './crs';
-  import { layerById, type LayerId, type MarkerSpec } from './markers';
+  import { configBounds, makeCrs, toLatLng, svgBoundsOf } from './crs';
+  import { floorBadges, floorOfPos, orderFloors } from './floors';
+  import { layerById, type LayerId, type MapLine, type MarkerSpec } from './markers';
 
   interface Props {
     map: GameMap;
@@ -20,20 +22,31 @@
     /** Marker id to emphasise (selected). */
     selected?: string | null;
     onMarkerClick?: (m: MarkerSpec) => void;
+    /** Polylines drawn under the markers (Raid Planner route). */
+    lines?: MapLine[];
+    /** Fade markers that are on a different floor than the one picked (Maps page). */
+    fadeOtherFloors?: boolean;
+    /** Small preview: no panning, zooming or floor picker (quest page mini-map). */
+    compact?: boolean;
   }
 
-  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick }: Props = $props();
+  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [], fadeOtherFloors = false, compact = false }: Props = $props();
+  let lineGroup: L.LayerGroup | null = null;
+  let routeRenderer: L.Renderer | null = null;
 
   let el: HTMLDivElement;
   let lmap: L.Map | null = null;
   let svgEl: SVGSVGElement | null = null;
-  let floorTiles: L.TileLayer | null = null;
+  let floorTiles: L.TileLayer[] = [];
+  let baseTiles: L.TileLayer | null = null;
+  const outlineById = new Map<string, L.Polygon>();
   const groups = new Map<LayerId, L.FeatureGroup>();
   const byId = new Map<string, L.Layer>();
   let floor = $state<string>('');
   let baseError = $state<string | null>(null);
 
-  const floors = $derived(config?.layers ?? []);
+  // Top floor first, Ground in its place, basements last (see floors.ts).
+  const floors = $derived(config?.layers?.length ? orderFloors(config.layers, config.heightRange, config.groundLabel) : []);
 
   onMount(() => {
     if (!config) return;
@@ -48,16 +61,23 @@
       minZoom: (config.minZoom ?? 1) - 1,
       maxZoom: (config.maxZoom ?? 6) + 1,
       maxBounds: bounds?.pad(0.5),
+      ...(compact
+        ? { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }
+        : {}),
     });
     // Base map image gets its own pane under the markers (Leaflet's CSS would
     // otherwise stack an SVG overlay above the canvas the markers are drawn on).
     lmap.createPane('base').style.zIndex = '250';
-    lmap.zoomControl.setPosition('bottomleft');
+    // Route lines sit between the map image and the markers.
+    lmap.createPane('route').style.zIndex = '300';
+    routeRenderer = L.svg({ pane: 'route' });
+    lmap.zoomControl?.setPosition('bottomleft');
     if (bounds) lmap.fitBounds(bounds);
     else lmap.setView([0, 0], 2);
 
     void addBase(bounds);
     addLabels();
+    lmap.on('zoomend', scheduleDeclutter);
   });
 
   onDestroy(() => {
@@ -74,16 +94,17 @@
         const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
         svgEl = doc.documentElement as unknown as SVGSVGElement;
         svgEl.setAttribute('preserveAspectRatio', 'none');
-        L.svgOverlay(svgEl, bounds, { interactive: false, className: 'map-base', pane: 'base' }).addTo(lmap);
+        L.svgOverlay(svgEl, svgBoundsOf(config) ?? bounds, { interactive: false, className: 'map-base', pane: 'base' }).addTo(lmap);
         applySvgFloor();
       } else if (config.tilePath) {
-        L.tileLayer(config.tilePath, {
+        baseTiles = L.tileLayer(config.tilePath, {
           tileSize: config.tileSize ?? 256,
           bounds,
           maxNativeZoom: config.maxZoom,
           minNativeZoom: config.minZoom,
           noWrap: true,
         }).addTo(lmap).bringToBack();
+        applyTileFloor();
       } else {
         baseError = 'No map image available for this map yet.';
       }
@@ -106,18 +127,24 @@
 
   function applyTileFloor() {
     if (!lmap || !config) return;
-    floorTiles?.remove();
-    floorTiles = null;
+    for (const t of floorTiles) t.remove();
+    floorTiles = [];
     const layer = config.layers?.find((l) => l.name === floor);
-    if (layer?.tilePath && !config.svgPath) {
-      floorTiles = L.tileLayer(layer.tilePath, {
-        tileSize: config.tileSize ?? 256,
-        bounds: configBounds(config),
-        maxNativeZoom: config.maxZoom,
-        minNativeZoom: config.minZoom,
-        noWrap: true,
-      }).addTo(lmap);
+    const paths = layer?.tilePaths ?? (layer?.tilePath ? [layer.tilePath] : []);
+    if (paths.length && !config.svgPath) {
+      floorTiles = paths.map((p) =>
+        L.tileLayer(p, {
+          tileSize: config!.tileSize ?? 256,
+          bounds: configBounds(config!),
+          maxNativeZoom: config!.maxZoom,
+          minNativeZoom: config!.minZoom,
+          noWrap: true,
+        }).addTo(lmap!),
+      );
     }
+    // Like tarkov.dev: the base level fades behind a picked floor. Icebreaker's
+    // decks are complete images, so there the base is hidden entirely.
+    baseTiles?.setOpacity(floorTiles.length ? (config.hideBaseOnFloor ? 0 : 0.3) : 1);
   }
 
   $effect(() => {
@@ -138,6 +165,36 @@
     }
   }
 
+  type Shape = 'spawn' | 'extract' | 'transit' | 'boss';
+  function shapeFor(layer: LayerId): Shape | null {
+    if (layer === 'spawn-boss') return 'boss';
+    if (layer.startsWith('spawn-')) return 'spawn';
+    if (layer.startsWith('extract-')) return 'extract';
+    if (layer === 'transit') return 'transit';
+    return null;
+  }
+  const SHAPES: Record<Shape, (c: string) => string> = {
+    // Downward arrow: "you drop in here".
+    spawn: (c) =>
+      `<svg viewBox="0 0 20 20"><path d="M10 19 1.5 8.5H6.5V1h7v7.5h5Z" fill="${c}" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
+    // Open door with a frame.
+    extract: (c) =>
+      `<svg viewBox="0 0 20 20"><rect x="2.5" y="1" width="15" height="18" rx="1.5" fill="#111"/><path d="M5 3.2h10V18H5Z" fill="#26282b"/><path d="M5 3.2 12.5 5v14.2L5 18Z" fill="${c}"/><circle cx="10.6" cy="11.4" r="1.1" fill="#111"/></svg>`,
+    // Our own skull: rounded cranium, two eye holes, nose notch, teeth.
+    boss: (c) =>
+      `<svg viewBox="0 0 20 20"><path d="M10 1.2c-4.6 0-7.6 3.1-7.6 7.2 0 2.3 1 3.9 2.6 4.9v2.4c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-2.4c1.6-1 2.6-2.6 2.6-4.9 0-4.1-3-7.2-7.6-7.2Z" fill="${c}" stroke="#111" stroke-width="1.2"/><ellipse cx="6.9" cy="8.9" rx="1.9" ry="2.1" fill="#111"/><ellipse cx="13.1" cy="8.9" rx="1.9" ry="2.1" fill="#111"/><path d="M10 11.2 8.9 13.2h2.2Z" fill="#111"/><path d="M7.6 14.6v2.3M10 14.6v2.3M12.4 14.6v2.3" stroke="#111" stroke-width="1"/></svg>`,
+    // Double chevron, like the in-game transit sign.
+    transit: (c) =>
+      `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="${c}" stroke="#111" stroke-width="1.3"/><path d="m5 5.5 4.5 4.5L5 14.5M10.5 5.5 15 10l-4.5 4.5" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  };
+
+  /** "(PMC)", "(SCAV)" or "(PMC & SCAV)"; co-op names already say so. */
+  function extractSuffix(m: MarkerSpec) {
+    if (m.layer === 'extract-pmc') return ' (PMC)';
+    if (m.layer === 'extract-scav') return ' (SCAV)';
+    return /co-?op/i.test(m.title) ? '' : ' (PMC &amp; SCAV)';
+  }
+
   function escapeHtml(s: string) {
     return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   }
@@ -147,6 +204,8 @@
     for (const g of groups.values()) g.remove();
     groups.clear();
     byId.clear();
+    outlineById.clear();
+    labelled = [];
     for (const m of markers) {
       const def = layerById[m.layer];
       const color = m.color ?? def.color;
@@ -156,26 +215,65 @@
         groups.set(m.layer, group);
       }
       if (m.outline && m.outline.length > 2) {
-        L.polygon(m.outline.map(toLatLng), {
+        const poly = L.polygon(m.outline.map(toLatLng), {
           color,
           weight: 1.5,
           fillOpacity: 0.12,
           interactive: false,
         }).addTo(group);
+        outlineById.set(m.id, poly);
       }
       let layer: L.Layer;
-      if (m.badge) {
+      const shape = shapeFor(m.layer);
+      if (m.layer === 'pin') {
+        // Arrow in the player's colour, pointing where they looked.
+        let angle = 0;
+        if (m.ahead) {
+          const a = lmap.latLngToLayerPoint(toLatLng(m.pos));
+          const b = lmap.latLngToLayerPoint(toLatLng(m.ahead));
+          angle = (Math.atan2(b.x - a.x, a.y - b.y) * 180) / Math.PI;
+        }
+        layer = L.marker(toLatLng(m.pos), {
+          zIndexOffset: 2000,
+          icon: L.divIcon({
+            className: 'pos-pin',
+            // Dot in the player's colour (small notch = where they looked), name beside it.
+            html: `<svg viewBox="0 0 24 24" style="transform:rotate(${angle}deg)"><path d="M12 2.5 14.6 6.6H9.4Z" fill="${color}" stroke="#111" stroke-width="1" stroke-linejoin="round"/><circle cx="12" cy="12" r="6" fill="${color}" stroke="#111" stroke-width="1.6"/></svg>${m.label ? `<span style="color:${color}">${escapeHtml(m.label)}</span>` : ''}`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+          }),
+        });
+      } else if (m.badge) {
         layer = L.marker(toLatLng(m.pos), {
           icon: L.divIcon({
             className: 'quest-pin',
-            html: `<span style="background:${color}">${escapeHtml(m.badge)}</span>`,
+            html: `<span style="background:${color}">${escapeHtml(m.badge)}</span>${m.dots?.length ? `<em class="sq-dots">${m.dots.map((c) => `<i style="background:${c}"></i>`).join('')}</em>` : ''}`,
             iconSize: [26, 26],
             iconAnchor: [13, 13],
           }),
         });
+      } else if (shape) {
+        // Spawns, extracts and transits get symbols instead of dots. Extract
+        // names (in their type's colour) and boss names are always shown next
+        // to the symbol (placed by declutter()).
+        const size = Math.round((m.radius ?? 6) * (shape === 'spawn' ? 2.6 : shape === 'boss' ? 3 : 3.2));
+        const text = shape === 'extract' ? m.title : shape === 'boss' ? m.label : undefined;
+        const label = text && !compact ? `<span class="ex-name${shape === 'boss' ? ' boss-name' : ''}" style="color:${color}">${escapeHtml(text)}</span>` : '';
+        // Floor badge for extracts and transits on another floor (see applyFloorFade).
+        const badge = (shape === 'extract' || shape === 'transit') && floors.length ? `<span class="fl-badge" style="border-color:${color}"></span>` : '';
+        layer = L.marker(toLatLng(m.pos), {
+          icon: L.divIcon({
+            className: `shape-pin shape-${shape}`,
+            html: `${SHAPES[shape](color)}${label}${badge}`,
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+          }),
+          riseOnHover: true,
+        });
+        if (label) labelled.push({ id: m.id, layer: layer as L.Marker, prio: m.layer === 'extract-pmc' ? 0 : m.layer === 'extract-shared' ? 1 : m.layer === 'spawn-boss' ? 3 : 2 });
       } else {
         layer = L.circleMarker(toLatLng(m.pos), {
-          radius: m.layer === 'container' ? 4 : 6,
+          radius: m.radius ?? (m.layer === 'container' ? 4 : 6),
           color: '#111',
           weight: 1,
           fillColor: color,
@@ -183,7 +281,9 @@
         });
       }
       (layer as L.Marker).bindTooltip(
-        `<b>${escapeHtml(m.title)}</b>${m.subtitle ? `<br>${escapeHtml(m.subtitle)}` : ''}`,
+        shape === 'extract'
+          ? `<b>${escapeHtml(m.title)}</b>${extractSuffix(m)}`
+          : `<b>${escapeHtml(m.title)}</b>${m.subtitle ? `<br>${escapeHtml(m.subtitle)}` : ''}`,
         { direction: 'top', offset: [0, -8], className: 'map-tip' },
       );
       layer.on('click', () => onMarkerClick?.(m));
@@ -191,7 +291,87 @@
       byId.set(m.id, layer);
     }
     untrack(applyVisibility);
+    untrack(applyFloorFade);
+    scheduleDeclutter();
   }
+
+  // ---- extract name labels: try right, left, above, below; hide if no room ----
+  let labelled: { id: string; layer: L.Marker; prio: number }[] = [];
+  let declutterQueued = false;
+  function scheduleDeclutter() {
+    if (declutterQueued) return;
+    declutterQueued = true;
+    requestAnimationFrame(() => {
+      declutterQueued = false;
+      declutter();
+    });
+  }
+  function declutter() {
+    if (!lmap) return;
+    const placed: DOMRect[] = [];
+    const hit = (r: DOMRect) => placed.some((p) => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top);
+    // Symbols are obstacles too, so a name never covers another extract.
+    const entries = labelled
+      .filter((e) => lmap!.hasLayer(e.layer))
+      .map((e) => ({ ...e, el: e.layer.getElement() }))
+      .filter((e): e is typeof e & { el: HTMLElement } => !!e.el);
+    for (const e of entries) placed.push(e.el.getBoundingClientRect());
+    // The selected marker's name wins over others.
+    for (const e of entries.sort((a, b) => (a.id === selected ? -1 : a.prio) - (b.id === selected ? -1 : b.prio))) {
+      const lab = e.el.querySelector<HTMLElement>('.ex-name');
+      if (!lab) continue;
+      let ok = false;
+      for (const pos of ['r', 'l', 't', 'b']) {
+        lab.dataset.pos = pos;
+        const r = lab.getBoundingClientRect();
+        if (!hit(r)) {
+          placed.push(r);
+          ok = true;
+          break;
+        }
+      }
+      lab.style.visibility = ok ? '' : 'hidden';
+    }
+  }
+
+  // ---- fade markers on other floors ----
+  const floorById = $derived.by(() => {
+    const out = new Map<string, string>();
+    const layers = config?.layers ?? [];
+    if (!layers.length) return out;
+    for (const m of markers) out.set(m.id, m.anyFloor ? '*' : floorOfPos(m.pos, layers));
+    return out;
+  });
+
+  const badgeText = $derived(floorBadges(floors));
+  const keepsOpacity = (id: string) => id.startsWith('ex:') || id.startsWith('tr:');
+
+  function applyFloorFade() {
+    for (const [id, layer] of byId) {
+      const mf = floorById.get(id) ?? '';
+      // Extracts and transits stay fully visible and say which floor they are on.
+      if (keepsOpacity(id) && layer instanceof L.Marker) {
+        const el = layer.getElement()?.querySelector<HTMLElement>('.fl-badge');
+        if (el) {
+          el.textContent = badgeText.get(mf) ?? '';
+          el.style.display = floors.length && mf !== floor ? '' : 'none';
+        }
+        layer.setOpacity(1);
+        continue;
+      }
+      const on = !fadeOtherFloors || mf === floor || mf === '*';
+      const o = on ? 1 : 0.22;
+      if (layer instanceof L.CircleMarker) layer.setStyle({ opacity: o, fillOpacity: on ? 0.95 : 0.2 });
+      else if (layer instanceof L.Marker) layer.setOpacity(o);
+      outlineById.get(id)?.setStyle({ opacity: o, fillOpacity: on ? 0.12 : 0.03 });
+    }
+  }
+
+  $effect(() => {
+    void floor;
+    void floorById;
+    applyFloorFade();
+  });
 
   function applyVisibility() {
     if (!lmap) return;
@@ -199,6 +379,8 @@
       if (visible.has(id)) g.addTo(lmap);
       else g.remove();
     }
+    untrack(applyFloorFade);
+    scheduleDeclutter();
   }
 
   function fitFocus() {
@@ -211,6 +393,30 @@
     lmap.fitBounds(L.latLngBounds(pts).pad(0.4), { maxZoom: (config?.maxZoom ?? 5) - 1 });
   }
 
+  function drawLines() {
+    if (!lmap) return;
+    lineGroup?.remove();
+    lineGroup = L.layerGroup();
+    for (const l of lines) {
+      if (l.points.length < 2) continue;
+      const pts = l.points.map(toLatLng);
+      // Dark casing first so the line reads on both light and dark map areas.
+      L.polyline(pts, { color: '#000', weight: (l.weight ?? 3) + 3, opacity: 0.55, interactive: false, renderer: routeRenderer ?? undefined }).addTo(lineGroup);
+      L.polyline(pts, {
+        color: l.color,
+        weight: l.weight ?? 3,
+        dashArray: l.dashed ? '6 8' : undefined,
+        interactive: false,
+        renderer: routeRenderer ?? undefined,
+      }).addTo(lineGroup);
+    }
+    lineGroup.addTo(lmap);
+  }
+
+  $effect(() => {
+    void lines;
+    drawLines();
+  });
   $effect(() => {
     void markers;
     drawMarkers();
@@ -230,27 +436,34 @@
       if (layer instanceof L.CircleMarker) layer.setStyle({ weight: on ? 3 : 1, color: on ? '#fff' : '#111' });
       else if (layer instanceof L.Marker) layer.getElement()?.classList.toggle('selected', on);
     }
+    scheduleDeclutter();
   });
 </script>
 
-<div class="map-wrap">
+<div class="map-wrap" class:compact>
   <div class="map" bind:this={el}></div>
   {#if !config}
-    <div class="map-msg">No interactive map exists for {map.name} yet.</div>
+    <div class="map-msg">{_('No interactive map exists for')} {map.name} {_('yet.')}</div>
   {:else if baseError}
-    <div class="map-msg small">Map image failed to load: {baseError}</div>
+    <div class="map-msg small">{_('Map image failed to load:')} {baseError}</div>
   {/if}
-  {#if floors.length > 0}
+  {#if floors.length > 0 && !compact}
     <div class="floors">
-      <button class:active={floor === ''} onclick={() => (floor = '')}>Ground</button>
-      {#each floors as f (f.name)}
-        <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.name}</button>
-      {/each}
+      {#if floors.length > 8}
+        <!-- Icebreaker has 17 decks: a list is easier than a wall of buttons. -->
+        <select value={floor} onchange={(e) => (floor = e.currentTarget.value)} size={Math.min(floors.length, 18)}>
+          {#each floors as f, i (f.name + i)}<option value={f.name}>{f.label}</option>{/each}
+        </select>
+      {:else}
+        {#each floors as f, i (f.name + i)}
+          <button class:active={floor === f.name} onclick={() => (floor = f.name)}>{f.label}</button>
+        {/each}
+      {/if}
     </div>
   {/if}
-  {#if config?.author}
+  {#if config?.author && !compact}
     <div class="credit">
-      Map: <a href={config.authorLink} target="_blank" rel="noreferrer">{config.author}</a> via tarkov.dev
+      {_('Map:')} <a href={config.authorLink} target="_blank" rel="noreferrer">{config.author}</a> {_('via tarkov.dev')}
     </div>
   {/if}
 </div>
@@ -291,6 +504,11 @@
     font-size: 0.78rem;
     padding: 3px 8px;
     text-align: left;
+  }
+  .floors select {
+    font-size: 0.78rem;
+    padding: 2px;
+    max-width: 180px;
   }
   .floors button.active {
     border-color: var(--accent);
@@ -334,11 +552,110 @@
   :global(.quest-pin.selected span) {
     outline: 3px solid #fff;
   }
+  :global(.shape-pin svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8));
+  }
+  :global(.shape-pin.selected svg) {
+    filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 2px #fff);
+  }
+  :global(.ex-name) {
+    position: absolute;
+    white-space: nowrap;
+    font: 600 11px/1.2 system-ui, sans-serif;
+    color: #f2ecd9;
+    background: rgba(12, 13, 14, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 1px 5px;
+    border-radius: 3px;
+    pointer-events: none;
+    top: 50%;
+    left: calc(100% + 4px);
+    translate: 0 -50%;
+  }
+  :global(.ex-name[data-pos='l']) {
+    left: auto;
+    right: calc(100% + 4px);
+  }
+  :global(.ex-name[data-pos='t']) {
+    top: auto;
+    bottom: calc(100% + 3px);
+    left: 50%;
+    translate: -50% 0;
+  }
+  :global(.ex-name[data-pos='b']) {
+    top: calc(100% + 3px);
+    left: 50%;
+    translate: -50% 0;
+  }
+  :global(.boss-name) {
+    font-weight: 700;
+  }
+  :global(.pos-pin) {
+    filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8));
+  }
+  :global(.pos-pin svg) {
+    width: 24px;
+    height: 24px;
+    display: block;
+    animation: pin-pop 0.4s ease-out;
+  }
+  :global(.pos-pin span) {
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    transform: translate(2px, -50%);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-shadow: 0 0 3px #000, 0 0 3px #000;
+  }
+  @keyframes pin-pop {
+    from {
+      transform: scale(1.8);
+      opacity: 0;
+    }
+  }
+  :global(.sq-dots) {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translate(-50%, 2px);
+    display: flex;
+    gap: 2px;
+    pointer-events: none;
+  }
+  :global(.sq-dots i) {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #000;
+  }
+  :global(.fl-badge) {
+    position: absolute;
+    right: -7px;
+    top: -7px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 2px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    border: 1.5px solid;
+    background: #111;
+    color: #fff;
+    font: 700 9px/11px system-ui, sans-serif;
+    text-align: center;
+    pointer-events: none;
+  }
   :global(.map-tip) {
     background: #15171a;
     color: #e8e2cf;
     border: 1px solid #3a3a32;
-    max-width: 320px;
+    /* Wide rather than tall: easier to read at a glance. */
+    width: max-content;
+    max-width: 560px;
     white-space: normal;
   }
   :global(.leaflet-container) {

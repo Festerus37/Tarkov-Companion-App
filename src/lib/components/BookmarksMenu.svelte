@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Click-based bookmarks dropdown. Groups (kind, then sub-group) expand on click.
   // Typing in the search box flattens everything into matching results.
   import { bookmarks, type Bookmark } from '../stores/bookmarks.svelte';
@@ -39,14 +40,14 @@
 
 <div class="dropdown">
   <!-- svelte-ignore a11y_autofocus -->
-  <input placeholder="Search bookmarks…" bind:value={q} autofocus />
+  <input placeholder={_('Search bookmarks…')} bind:value={q} autofocus />
   {#if bookmarks.list.length === 0}
-    <p class="muted empty">No bookmarks yet. Use the ☆ button on a quest or map to add one.</p>
+    <p class="muted empty">{_('No bookmarks yet.')}</p>
   {:else if q.trim()}
     {#each matches as b (b.id)}
       {@render row(b, true)}
     {:else}
-      <p class="muted empty">No match.</p>
+      <p class="muted empty">{_('No match.')}</p>
     {/each}
   {:else}
     {#each tree as k (k.kind)}
@@ -78,7 +79,7 @@
       {b.label}
       {#if showPath}<span class="muted"> · {b.kind}{b.group ? ` / ${b.group}` : ''}</span>{/if}
     </button>
-    <button class="x" title="Remove bookmark" onclick={() => bookmarks.remove(b.id)}>✕</button>
+    <button class="x" title={_('Remove bookmark')} onclick={() => bookmarks.remove(b.id)}>✕</button>
   </div>
 {/snippet}
 

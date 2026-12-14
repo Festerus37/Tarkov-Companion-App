@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as _ } from '../i18n/index.svelte';
   // Global search over quests and maps (items/loot join later).
   import { app } from '../stores/app.svelte';
   import { href, router } from '../stores/router.svelte';
@@ -40,7 +41,7 @@
 
 <div class="search">
   <input
-    placeholder="Search quests, maps…"
+    placeholder={_('Search quests, maps…')}
     bind:value={q}
     oninput={() => (active = 0)}
     onfocus={() => (focused = true)}
@@ -63,9 +64,12 @@
 <style>
   .search {
     position: relative;
+    flex: 0 1 240px;
+    min-width: 110px;
   }
   input {
-    width: 240px;
+    width: 100%;
+    box-sizing: border-box;
   }
   ul {
     position: absolute;

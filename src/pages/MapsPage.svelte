@@ -1,13 +1,18 @@
 <script lang="ts">
-  import { findMapConfig } from '../lib/api/tarkovdev';
+  import { t as _ } from '../lib/i18n/index.svelte';
+  import { findMapConfig, loadLooseLoot, type LooseLoot } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
-  import { LAYERS, mapMarkers, questHasMarkersOn, questMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import MapPicker from '../lib/components/MapPicker.svelte';
+  import ExtractPanel from '../lib/components/ExtractPanel.svelte';
+  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, valuableLooseMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
+  import { loot } from '../lib/stores/loot.svelte';
   import { href, router } from '../lib/stores/router.svelte';
 
-  type QuestScope = 'tracked' | 'available' | 'all';
+  type QuestScope = 'tracked' | 'started' | 'available' | 'all';
 
   const mapName = $derived(router.route.parts[1]);
   // Hide duplicate variants (night factory etc.) from the picker; they share a map image.
@@ -17,15 +22,19 @@
   const gameMap = $derived(mapName ? app.mapsByName.get(mapName) : undefined);
   const config = $derived(gameMap ? findMapConfig(app.mapConfigs, gameMap.normalizedName) : undefined);
 
-  // Filters live in the URL query so bookmarks keep them.
+  // Filters live in the URL query so bookmarks keep them. Without one, the
+  // last ticked filters come back (Tomas: nothing ticked on first use).
+  const LAST_KEY = 'maps:lastLayers';
   const visible = $derived.by(() => {
-    const show = router.route.query.show;
-    return new Set<LayerId>(show !== undefined ? (show.split(',').filter(Boolean) as LayerId[]) : LAYERS.filter((l) => l.defaultOn).map((l) => l.id));
+    const show = router.route.query.show ?? localStorage.getItem(LAST_KEY) ?? '';
+    return new Set<LayerId>(show.split(',').filter(Boolean) as LayerId[]);
   });
   const scope = $derived<QuestScope>((router.route.query.quests as QuestScope) ?? 'available');
 
   function setQuery(patch: Record<string, string>) {
-    router.setQuery({ show: [...visible].join(','), quests: scope, ...patch });
+    const next = { show: [...visible].join(','), quests: scope, ...patch };
+    localStorage.setItem(LAST_KEY, next.show);
+    router.setQuery(next);
   }
   function toggleLayer(id: LayerId) {
     const next = new Set(visible);
@@ -41,13 +50,45 @@
       if (s === 'completed' || s === 'other-faction') return false;
       if (scope === 'tracked' && !app.trackedSet.has(t.id)) return false;
       if (scope === 'available' && s !== 'available') return false;
+      if (scope === 'started' && s !== 'started') return false;
       return questHasMarkersOn(t, gameMap.id);
     });
   });
 
-  const baseMarkers = $derived(gameMap ? mapMarkers(gameMap) : []);
-  const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet) : []);
-  const markers = $derived([...baseMarkers, ...qMarkers]);
+  // PMC spawn points are merged into named areas, same as the Raid Planner.
+  const baseMarkers = $derived.by(() => {
+    if (!gameMap) return [];
+    const all = mapMarkers(gameMap);
+    const areas = spawnAreaMarkers(spawnAreasFor(gameMap, config?.labels, all));
+    return [...all.filter((m) => m.layer !== 'spawn-pmc'), ...areas];
+  });
+  // Plain pings here: quest area outlines cluttered small maps (Factory). The
+  // Raid Planner still draws the area of each stop on the route.
+  const qMarkers = $derived(gameMap ? questMarkers(mapQuests, gameMap, app.objectiveSet).map((m) => ({ ...m, outline: undefined })) : []);
+  // Valuable loose loot: needs the items (prices) and loose-loot files, so
+  // they load only once the layer is switched on.
+  let loose = $state<LooseLoot | null>(null);
+  const wantLoose = $derived(visible.has('loot-loose'));
+  $effect(() => {
+    void app.mode;
+    loose = null;
+  });
+  $effect(() => {
+    if (!wantLoose) return;
+    loot.ensure();
+    if (!loose) loadLooseLoot(app.mode).then((l) => (loose = l)).catch(() => {});
+  });
+  const looseMarkers = $derived.by(() => {
+    if (!wantLoose || !gameMap || !loose || !loot.data) return [];
+    return valuableLooseMarkers(loose[gameMap.id] ?? [], (id) => {
+      const it = loot.byId.get(id);
+      if (!it) return null;
+      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
+      const trader = Math.max(0, ...it.sellTo.map((o) => o.priceRUB));
+      return { value: Math.max(flea, trader), name: it.shortName || it.name };
+    });
+  });
+  const markers = $derived([...baseMarkers, ...qMarkers, ...looseMarkers]);
   const counts = $derived.by(() => {
     const c: Partial<Record<LayerId, number>> = {};
     for (const m of markers) c[m.layer] = (c[m.layer] ?? 0) + 1;
@@ -67,6 +108,23 @@
   }
 
   const groups = [...new Set(LAYERS.map((l) => l.group))];
+  // Enemy types that only exist on some maps: listed only where present.
+  const OPTIONAL = new Set<LayerId>([
+    'spawn-cultist',
+    'spawn-raider',
+    'spawn-rogue',
+    'spawn-bd',
+    'btr',
+    'hazard',
+    'switch',
+    'stationary',
+    'cont-stash',
+    'cont-safe',
+    'cont-weapon',
+    'cont-tech',
+    'cont-med',
+    'cont-food',
+  ]);
   const currentRoute = $derived(`#/${router.route.raw}`);
   const existing = $derived(bookmarks.list.find((b) => b.route === currentRoute));
   function bookmark() {
@@ -93,20 +151,14 @@
     }
     return [...out.values()];
   });
+  const isExtract = (m: MarkerSpec) => m.id.startsWith('ex:') || m.id.startsWith('tr:');
   const selectedTask = $derived(selected?.taskId ? app.tasksById.get(selected.taskId) : undefined);
 </script>
 
 {#if !gameMap}
   <div class="scroll-page">
-    <h1>Maps</h1>
-    <div class="grid">
-      {#each pickable as m (m.id)}
-        <a class="card" href={href('maps', m.normalizedName)}>
-          <h3>{m.name}</h3>
-          <p class="muted">{m.players ?? ''} players{m.raidDuration ? ` · ${m.raidDuration} min` : ''}</p>
-        </a>
-      {/each}
-    </div>
+    <h1>{_('Maps')}</h1>
+    <MapPicker maps={pickable} href={(m) => href('maps', m.normalizedName)} />
   </div>
 {:else}
   <div class="split">
@@ -118,19 +170,23 @@
         {visible}
         {focus}
         selected={selected?.id ?? null}
-        onMarkerClick={(m) => (selected = m)}
+        onMarkerClick={(m) => (selected = selected?.id === m.id ? null : m)}
+        fadeOtherFloors
       />
     {/key}
+    {#if selected && isExtract(selected)}
+      {#key selected.id}<ExtractPanel map={gameMap} marker={selected} onClose={() => (selected = null)} />{/key}
+    {/if}
 
     <aside class="side">
       <div class="top">
         <select value={gameMap.normalizedName} onchange={(e) => router.go(href('maps', e.currentTarget.value))}>
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
-        <button title={existing ? 'Remove bookmark' : 'Bookmark this map with current filters'} onclick={bookmark}>{existing ? '★' : '☆'}</button>
+        <button title={existing ? _('Remove bookmark') : _('Bookmark this map with current filters')} onclick={bookmark}>{existing ? '★' : '☆'}</button>
       </div>
 
-      {#if selected}
+      {#if selected && !isExtract(selected)}
         <div class="selected">
           <div class="sel-head">
             <b>{selected.title}</b>
@@ -140,9 +196,9 @@
           {#if selectedTask}
             <p class="muted">{selectedTask.trader.name}</p>
             <div class="row">
-              <a href={href('quests', selectedTask.id)}>Open quest</a>
+              <a href={href('quests', selectedTask.id)}>{_('Open quest')}</a>
               {#if selected.objectiveId}
-                <label><input type="checkbox" checked={app.objectiveSet.has(selected.objectiveId)} onchange={() => app.toggleObjective(selected!.objectiveId!)} /> Objective done</label>
+                <label><input type="checkbox" checked={app.objectiveSet.has(selected.objectiveId)} onchange={() => app.toggleObjective(selected!.objectiveId!)} /> {_('Objective done')}</label>
               {/if}
             </div>
           {/if}
@@ -150,30 +206,31 @@
       {/if}
 
       <div class="row">
-        <button onclick={() => setQuery({ show: LAYERS.map((l) => l.id).join(',') })}>Show all</button>
-        <button onclick={() => setQuery({ show: '' })}>Hide all</button>
+        <button onclick={() => setQuery({ show: LAYERS.map((l) => l.id).join(',') })}>{_('Show all')}</button>
+        <button onclick={() => setQuery({ show: '' })}>{_('Hide all')}</button>
       </div>
 
       {#each groups as g (g)}
-        <h4>{g}</h4>
-        {#each LAYERS.filter((l) => l.group === g) as l (l.id)}
+        {@const shownLayers = LAYERS.filter((l) => l.group === g && ((counts[l.id] ?? 0) > 0 || !OPTIONAL.has(l.id)))}
+        {#if shownLayers.length}<h4>{_(g)}</h4>{/if}
+        {#each shownLayers as l (l.id)}
           <button class="layer" class:off={!visible.has(l.id)} onclick={() => toggleLayer(l.id)}>
             <span class="dot" style:background={l.color}></span>
-            <span class="name">{l.label}</span>
+            <span class="name">{_(l.label)}</span>
             <span class="muted">{counts[l.id] ?? 0}</span>
           </button>
         {/each}
       {/each}
 
-      <h4>Quests on this map</h4>
+      <h4>{_('Quests on this map')}</h4>
       <div class="row seg">
-        {#each ['tracked', 'available', 'all'] as const as s (s)}
-          <button class:on={scope === s} onclick={() => setQuery({ quests: s })}>{s}</button>
+        {#each ['tracked', 'started', 'available', 'all'] as const as s (s)}
+          <button class:on={scope === s} onclick={() => setQuery({ quests: s })}>{_(s)}</button>
         {/each}
       </div>
       {#if mapQuests.length === 0}
         <p class="muted small">
-          {scope === 'tracked' ? 'No tracked quests here. Track quests from the Quests page.' : 'No quests with known locations here.'}
+          {scope === 'tracked' ? _('No tracked quests here. Track quests from the Quests page.') : _('No quests with known locations here.')}
         </p>
       {/if}
       <ul class="quests">
@@ -181,13 +238,13 @@
           <li>
             <button class="link" onclick={() => focusQuest(t)}>{t.name}</button>
             <span class="muted small">{t.trader.name}</span>
-            {#if app.trackedSet.has(t.id)}<span class="tag good">tracked</span>{/if}
+            {#if app.trackedSet.has(t.id)}<span class="tag good">{_('tracked')}</span>{/if}
           </li>
         {/each}
       </ul>
 
       {#if gameMap.bosses?.length}
-        <h4>Bosses</h4>
+        <h4>{_('Bosses')}</h4>
         <ul class="bosses">
           {#each bosses as b (b.name)}
             <li>{b.name}{b.count > 1 ? ` ×${b.count}` : ''} <span class="muted">{Math.round(b.chance * 100)}%</span></li>
@@ -199,26 +256,6 @@
 {/if}
 
 <style>
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
-  }
-  .card {
-    display: block;
-    padding: 14px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--text);
-    text-decoration: none;
-  }
-  .card:hover {
-    border-color: var(--accent);
-  }
-  .card p {
-    margin: 0;
-  }
   .top {
     display: flex;
     gap: 6px;

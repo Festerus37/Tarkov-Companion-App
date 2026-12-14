@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tarkov Companion",
+  "version": "0.14.0",
+  "identifier": "app.tarkovcompanion.squad",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Tarkov Companion",
+        "width": 1400,
+        "height": 880,
+        "minWidth": 1000,
+        "minHeight": 640,
+        "decorations": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' https://json.tarkov.dev https://api.tarkov.dev https://assets.tarkov.dev https://raw.githubusercontent.com https://escapefromtarkov.fandom.com https://yimfbtjzbzhvmokfppeb.supabase.co ipc: http://ipc.localhost; img-src 'self' data: blob: https://assets.tarkov.dev https://static.wikia.nocookie.net; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

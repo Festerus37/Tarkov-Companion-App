@@ -1,0 +1,311 @@
+// Reads the game's own files: the Logs folder (quests started/finished, PVE/PVP
+// session, current map) and the Screenshots folder (your position is in the file
+// name). On start it catches up on everything written since the last run, then
+// checks for new lines every few seconds. Read-only; never touches the game.
+
+import type { GameMode, Pos } from '../api/types';
+import { app } from './app.svelte';
+import { settings } from './settings.svelte';
+import { readJson, writeJson } from './persist';
+import { NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
+import { deleteShots, eftPaths, inTauri, listFiles, pathExists, readLog, type EftPaths } from '../eft/native';
+
+export interface Pin {
+  map: string;
+  pos: Pos;
+  /** A point a few metres ahead, so maps can draw the facing. */
+  ahead: Pos;
+  at: number;
+}
+
+interface ReaderState {
+  v: 3;
+  lastTs: string | null;
+  lastKeys: string[];
+  mode: GameMode | 'other' | null;
+  /** Quests the logs saw finished since the last wipe/prestige, per mode. */
+  finished: Partial<Record<GameMode, string[]>>;
+  /** Quests the reader ticked (with prerequisites), so a wipe can untick them. */
+  logTicked: Partial<Record<GameMode, string[]>>;
+  /** When a wipe/prestige was spotted in the logs, per mode. */
+  resetAt: Partial<Record<GameMode, string>>;
+}
+
+const freshState = (keep?: ReaderState): ReaderState => ({
+  v: 3,
+  lastTs: null,
+  lastKeys: [],
+  mode: null,
+  finished: {},
+  logTicked: keep?.logTicked ?? {},
+  resetAt: {},
+});
+
+/** 0.11.1 had no wipe detection: read everything again once, so old-character ticks get cleared. */
+function loadState(): ReaderState {
+  const s = readJson<Partial<ReaderState> | null>('eft:reader', null);
+  return s?.v === 3 ? (s as ReaderState) : freshState();
+}
+
+export interface Activity {
+  at: number;
+  text: string;
+}
+
+const LOG_POLL_MS = 5_000;
+const SHOT_POLL_MS = 2_500;
+
+const evKey = (e: LogEvent) => JSON.stringify(e);
+const tsMs = (ts: string) => Date.parse(ts.replace(' ', 'T'));
+
+class EftStore {
+  detected = $state<EftPaths | null>(null);
+  status = $state<'off' | 'reading' | 'ok' | 'error'>('off');
+  error = $state('');
+  shotStatus = $state<'off' | 'ok' | 'error'>('off');
+  /** False until the game creates the Screenshots folder (first in-game screenshot). */
+  shotsExist = $state(true);
+  activity = $state<Activity[]>(readJson('eft:activity', []));
+  lastRead = $state<number | null>(null);
+  /** Map of the raid you're in (normalizedName), from the logs. */
+  currentMap = $state<string | null>(readJson('eft:currentMap', null));
+  myPin = $state<Pin | null>(null);
+  /** Screenshots that became pins (only these are ever deleted). */
+  pinShots = $state<string[]>(readJson('eft:pinShots', []));
+
+  logsPath = $derived(settings.s.logsPath || this.detected?.logs || '');
+  screenshotsPath = $derived(settings.s.screenshotsPath || this.detected?.screenshots || '');
+
+  #state: ReaderState = loadState();
+  #carry = new Map<string, string>();
+  #offsets = new Map<string, number>();
+  #lastList = 0;
+  #shotsSince = Date.now();
+  #seenShots = new Set<string>();
+  #logTimer: ReturnType<typeof setInterval> | null = null;
+  #shotTimer: ReturnType<typeof setInterval> | null = null;
+  #busy = false;
+
+  async start() {
+    if (!inTauri) return;
+    try {
+      this.detected = await eftPaths();
+    } catch (e) {
+      this.error = String(e);
+    }
+    // Quest names and prerequisites come from the game data.
+    while (!app.data) await new Promise((r) => setTimeout(r, 1000));
+    this.restart();
+  }
+
+  /** (Re)start both watchers with the current settings. */
+  restart() {
+    if (this.#logTimer) clearInterval(this.#logTimer);
+    if (this.#shotTimer) clearInterval(this.#shotTimer);
+    this.#logTimer = this.#shotTimer = null;
+    this.#carry.clear();
+    this.#offsets.clear();
+    this.#lastList = 0;
+    if (!inTauri) return;
+    if (settings.s.logReader && this.logsPath) {
+      this.status = 'reading';
+      void this.readLogs(true);
+      this.#logTimer = setInterval(() => void this.readLogs(false), LOG_POLL_MS);
+    } else this.status = 'off';
+    if (settings.s.screenshotPins && this.screenshotsPath) {
+      this.shotStatus = 'ok';
+      this.#shotTimer = setInterval(() => void this.readShots(), SHOT_POLL_MS);
+    } else this.shotStatus = 'off';
+  }
+
+  #log(text: string) {
+    this.activity = [{ at: Date.now(), text }, ...this.activity].slice(0, 40);
+    writeJson('eft:activity', this.activity);
+  }
+
+  // Kept in localStorage so the mini window knows the raid's map too.
+  #setMap(m: string | null) {
+    this.currentMap = m;
+    writeJson('eft:currentMap', m);
+  }
+
+  constructor() {
+    addEventListener('storage', (e) => {
+      if (e.key === 'eft:currentMap') this.currentMap = e.newValue ? JSON.parse(e.newValue) : null;
+    });
+  }
+
+  mapFromNameId(nameId: string): string | null {
+    const lower = nameId.toLowerCase();
+    const m = app.data?.maps.find((x) => x.nameId?.toLowerCase() === lower);
+    return m?.normalizedName ?? NAME_ID[lower] ?? null;
+  }
+
+  async readLogs(initial: boolean) {
+    if (this.#busy || !this.logsPath || !app.data) return;
+    this.#busy = true;
+    try {
+      // First pass: files touched since the last processed line (all of them on the very first run).
+      const since = initial ? (this.#state.lastTs ? tsMs(this.#state.lastTs) - 86_400_000 : 0) : this.#lastList - 60_000;
+      const listedAt = Date.now();
+      const files = (await listFiles(this.logsPath, 'log', Math.max(0, since))).filter((f) => /application|notifications/i.test(f.name));
+      this.#lastList = listedAt;
+      const events: LogEvent[] = [];
+      for (const f of files) {
+        const off = this.#offsets.get(f.path) ?? 0;
+        if (f.size === off) continue;
+        const chunk = await readLog(f.path, off);
+        const r = parseLog((this.#carry.get(f.path) ?? '') + chunk.text);
+        this.#carry.set(f.path, r.rest);
+        this.#offsets.set(f.path, chunk.size);
+        events.push(...r.events);
+      }
+      events.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+      this.#apply(events, initial);
+      this.status = 'ok';
+      this.error = '';
+      this.lastRead = Date.now();
+    } catch (e) {
+      this.status = 'error';
+      this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  #apply(events: LogEvent[], initial: boolean) {
+    const st = this.#state;
+    let lastModeEvent: { ts: string; mode: GameMode } | null = null;
+    let changed = false;
+    for (const ev of events) {
+      const key = evKey(ev);
+      if (st.lastTs && (ev.ts < st.lastTs || (ev.ts === st.lastTs && st.lastKeys.includes(key)))) {
+        // Already handled; still follow mode and map so live state is right.
+        if (ev.kind === 'mode') st.mode = ev.mode;
+        continue;
+      }
+      changed = true;
+      if (ev.ts !== st.lastTs) {
+        st.lastTs = ev.ts;
+        st.lastKeys = [];
+      }
+      st.lastKeys.push(key);
+
+      if (ev.kind === 'mode') {
+        st.mode = ev.mode;
+        if (ev.mode !== 'other') lastModeEvent = { ts: ev.ts, mode: ev.mode };
+      } else if (ev.kind === 'raid') {
+        this.#setMap(this.mapFromNameId(ev.mapNameId));
+      } else if (ev.kind === 'raid-end') {
+        this.#setMap(null);
+      } else if (ev.kind === 'task') {
+        if (st.mode === 'other') continue; // seasonal: not tracked
+        const mode = st.mode ?? app.mode;
+        const name = app.tasksById.get(ev.taskId)?.name;
+        if (!name) continue; // not a quest we know
+        // Manual reset / prestige in the app: older log lines no longer count.
+        const cutoff = readJson<string | null>(`eft:cutoff:${mode}`, null);
+        if (cutoff && ev.ts < cutoff) continue;
+        const tag = mode === 'pve' ? 'PVE' : 'PVP';
+        const finished = (st.finished[mode] ??= []);
+        if (ev.status === 'started' && (finished.includes(ev.taskId) || (st.logTicked[mode] ?? []).includes(ev.taskId))) {
+          // A finished quest started again only happens after a wipe or prestige:
+          // everything the logs ticked before this point belonged to the old character.
+          this.#wipe(mode, ev.ts);
+        }
+        if (ev.status === 'finished') {
+          (st.finished[mode] ??= []).push(ev.taskId);
+          const r = app.completeFromLog(mode, ev.taskId, settings.s.completePrereqs);
+          st.logTicked[mode] = [...new Set([...(st.logTicked[mode] ?? []), ...r.all])];
+          if (r.added.length) this.#log(`Completed ${name} (${tag})${r.added.length > 1 ? ` + ${r.added.length - 1} earlier quests` : ''}`);
+        } else if (ev.status === 'started') {
+          app.startedFromLog(mode, ev.taskId, true);
+          if (settings.s.trackStarted) app.trackFromLog(mode, ev.taskId, true);
+          this.#log(`Started ${name} (${tag})`);
+        } else {
+          app.startedFromLog(mode, ev.taskId, false);
+          app.trackFromLog(mode, ev.taskId, false);
+          this.#log(`Failed ${name} (${tag})`);
+        }
+      }
+    }
+    if (changed) writeJson('eft:reader', st);
+    // Follow the game's PVE/PVP. On start-up only if that session is recent.
+    if (settings.s.autoMode && lastModeEvent && lastModeEvent.mode !== app.mode) {
+      if (!initial || Date.now() - tsMs(lastModeEvent.ts) < 6 * 3_600_000) {
+        app.setMode(lastModeEvent.mode);
+        this.#log(`Switched to ${lastModeEvent.mode === 'pve' ? 'PVE' : 'PVP'} (game session)`);
+      }
+    }
+  }
+
+  #wipe(mode: GameMode, ts: string) {
+    const st = this.#state;
+    const old = new Set(st.logTicked[mode] ?? []);
+    let removed = 0;
+    app.editProgress(mode, (p) => {
+      const completed = p.completed.filter((id) => !old.has(id));
+      removed = p.completed.length - completed.length;
+      return { ...p, completed, started: [] };
+    });
+    st.finished[mode] = [];
+    st.logTicked[mode] = [];
+    st.resetAt[mode] = ts;
+    this.#log(`Wipe or prestige found in ${mode === 'pve' ? 'PVE' : 'PVP'} logs (${ts.slice(0, 10)}): cleared ${removed} quests from the old character`);
+  }
+
+  /** When the logs last showed a wipe/prestige, per mode. */
+  get resetAt() {
+    return this.#state.resetAt;
+  }
+
+  async readShots() {
+    if (!this.screenshotsPath) return;
+    try {
+      this.shotsExist = await pathExists(this.screenshotsPath);
+      if (!this.shotsExist) return;
+      const files = await listFiles(this.screenshotsPath, 'png', this.#shotsSince);
+      for (const f of files.sort((a, b) => a.modified_ms - b.modified_ms)) {
+        if (this.#seenShots.has(f.name)) continue;
+        this.#seenShots.add(f.name);
+        this.#shotsSince = Math.max(this.#shotsSince, f.modified_ms);
+        const p = parseScreenshotName(f.name);
+        if (!p || !this.currentMap) continue;
+        const rad = (p.yaw * Math.PI) / 180;
+        this.myPin = {
+          map: this.currentMap,
+          pos: { x: p.x, y: p.y, z: p.z },
+          ahead: { x: p.x + Math.sin(rad) * 5, y: p.y, z: p.z + Math.cos(rad) * 5 },
+          at: Date.now(),
+        };
+        if (settings.s.deletePinShots) {
+          // Give the game a moment to finish writing the file.
+          setTimeout(() => void deleteShots([f.path]).catch(() => {}), 10_000);
+        } else {
+          this.pinShots = [...this.pinShots, f.path].slice(-2000);
+          writeJson('eft:pinShots', this.pinShots);
+        }
+      }
+      this.shotStatus = 'ok';
+    } catch {
+      this.shotStatus = 'error';
+    }
+  }
+
+  /** Deletes every screenshot that was used for a pin. Returns how many. */
+  async deletePinShots() {
+    const n = await deleteShots(this.pinShots);
+    this.pinShots = [];
+    writeJson('eft:pinShots', this.pinShots);
+    return n;
+  }
+
+  /** Forget what was read: the next start reads every log again. */
+  resetReader() {
+    this.#state = freshState(this.#state);
+    writeJson('eft:reader', this.#state);
+    this.restart();
+  }
+}
+
+export const eft = new EftStore();

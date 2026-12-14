@@ -15,8 +15,8 @@
 
   // List filters (kept in memory for the session; bookmarks can add URL filters later).
   let q = $state('');
-  // Started quests first; before any are known (new install), what can be taken.
-  let status = $state<'started' | 'available' | 'completed' | 'tracked' | 'shared' | 'any'>(app.progress.started?.length ? 'started' : 'available');
+  // Started quests first; before any are known (new install), everything.
+  let status = $state<'started' | 'completed' | 'tracked' | 'shared' | 'any'>(app.progress.started?.length ? 'started' : 'any');
   let trader = $state('');
   let map = $state('');
   let kappaOnly = $state(false);
@@ -71,7 +71,6 @@
       <input placeholder={_('Filter quests…')} bind:value={q} />
       <select bind:value={status}>
         <option value="started">{_('Started')}</option>
-        <option value="available">{_('Available')}</option>
         <option value="completed">{_('Finished')}</option>
         <option value="any">{_('All')}</option>
         <option value="tracked">{_('Tracked')}</option>

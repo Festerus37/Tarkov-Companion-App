@@ -5,7 +5,7 @@
   import GameMapView from '../lib/map/GameMapView.svelte';
   import MapPicker from '../lib/components/MapPicker.svelte';
   import ExtractPanel from '../lib/components/ExtractPanel.svelte';
-  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, valuableLooseMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, looseLootMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
@@ -68,7 +68,7 @@
   // Valuable loose loot: needs the items (prices) and loose-loot files, so
   // they load only once the layer is switched on.
   let loose = $state<LooseLoot | null>(null);
-  const wantLoose = $derived(visible.has('loot-loose'));
+  const wantLoose = $derived(visible.has('loot-loose') || visible.has('loot-weapon'));
   $effect(() => {
     void app.mode;
     loose = null;
@@ -80,13 +80,7 @@
   });
   const looseMarkers = $derived.by(() => {
     if (!wantLoose || !gameMap || !loose || !loot.data) return [];
-    return valuableLooseMarkers(loose[gameMap.id] ?? [], (id) => {
-      const it = loot.byId.get(id);
-      if (!it) return null;
-      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
-      const trader = Math.max(0, ...it.sellTo.map((o) => o.priceRUB));
-      return { value: Math.max(flea, trader), name: it.shortName || it.name };
-    });
+    return looseLootMarkers(loose[gameMap.id] ?? [], (id) => loot.looseInfo(id), { valuable: visible.has('loot-loose'), weapon: visible.has('loot-weapon') });
   });
   const markers = $derived([...baseMarkers, ...qMarkers, ...looseMarkers]);
   const counts = $derived.by(() => {
@@ -121,9 +115,14 @@
     'cont-stash',
     'cont-safe',
     'cont-weapon',
+    'cont-pc',
     'cont-tech',
     'cont-med',
     'cont-food',
+    'cont-bag',
+    'cont-furniture',
+    'cont-crate',
+    'cont-body',
   ]);
   const currentRoute = $derived(`#/${router.route.raw}`);
   const existing = $derived(bookmarks.list.find((b) => b.route === currentRoute));

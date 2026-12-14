@@ -29,12 +29,9 @@
       if (el && e.target instanceof Node && el.contains(e.target)) setTimeout(() => tour.next(), 60);
     };
     document.addEventListener('click', onClick, true);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && tour.stop();
-    addEventListener('keydown', onKey);
     return () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('click', onClick, true);
-      removeEventListener('keydown', onKey);
     };
   });
 
@@ -65,7 +62,6 @@
       <h3>{_(s.title)}</h3>
       <p>{_(s.text)}</p>
       <div class="row">
-        <button class="skip" onclick={() => tour.stop()}>{_('Skip tutorial')}</button>
         {#if s.advance === 'next' || !rect}
           <button class="next" onclick={() => tour.next()}>{tour.step + 1 === STEPS.length ? _('Finish') : _('Next')}</button>
         {/if}
@@ -126,12 +122,6 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-  }
-  .skip {
-    background: none;
-    border: none;
-    color: var(--muted);
-    padding: 4px 0;
   }
   .next {
     border-color: var(--accent);

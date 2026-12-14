@@ -5,7 +5,7 @@
   import { t as _ } from '../i18n/index.svelte';
   import { deleteImage, inTauri, listFiles, readImage, type FileEntry } from '../eft/native';
   import { eft } from '../stores/eft.svelte';
-  import { parseStats, STAT_FIELDS, type PlayerStats } from './parse';
+  import { STAT_FIELDS, type PlayerStats } from './parse';
   import { stats } from './stats.svelte';
 
   let phase = $state<'wait' | 'reading' | 'review'>('wait');
@@ -39,8 +39,8 @@
       // The game may still be writing it.
       await new Promise((r) => setTimeout(r, 1500));
       const bytes = await readImage(f.path, dir);
-      const { ocrImage } = await import('./ocr');
-      const s = parseStats(await ocrImage(bytes));
+      const { ocrStats } = await import('./ocr');
+      const s = await ocrStats(bytes);
       draft = Object.fromEntries(STAT_FIELDS.map((x) => [x.key, s[x.key] !== undefined ? String(s[x.key]) : '']));
       void deleteImage(f.path, dir).catch(() => {});
       phase = 'review';
@@ -61,7 +61,7 @@
       const n = Number((draft[f.key] ?? '').replace(',', '.').replace(/[^\d.]/g, ''));
       if (draft[f.key]?.trim() && Number.isFinite(n)) s[f.key] = n;
     }
-    if (s.kd === undefined && s.kills !== undefined && s.deaths) s.kd = Math.round((s.kills / s.deaths) * 100) / 100;
+    if (s.kills !== undefined && s.kia) s.kd = Math.round((s.kills / s.kia) * 100) / 100;
     stats.save(s);
     stats.open = false;
   }
@@ -73,7 +73,7 @@
   {#if phase === 'wait'}
     <ol>
       <li>{_('In the game, open Character → Overall (the stats screen).')}</li>
-      <li>{_('Press the game\'s screenshot key (default Print Screen).')}</li>
+      <li>{_('Press the game\'s screenshot key (the one you set instead of Print Screen).')}</li>
       <li>{_('The app reads the numbers from that screenshot and deletes it.')}</li>
     </ol>
     {#if !inTauri}
@@ -176,10 +176,6 @@
   }
   .grow {
     flex: 1;
-  }
-  .primary {
-    border-color: var(--accent);
-    color: var(--accent);
   }
   .bad {
     color: var(--bad);

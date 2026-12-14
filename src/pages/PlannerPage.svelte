@@ -7,7 +7,7 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import LocationSelect from '../lib/components/LocationSelect.svelte';
-  import { LAYERS, mapMarkers, pinMarkers, valuableLooseMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
+  import { LAYERS, mapMarkers, pinMarkers, looseLootMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
@@ -196,9 +196,15 @@
     'cont-stash',
     'cont-safe',
     'cont-weapon',
+    'loot-weapon',
+    'cont-pc',
     'cont-tech',
     'cont-med',
     'cont-food',
+    'cont-bag',
+    'cont-furniture',
+    'cont-crate',
+    'cont-body',
     'container',
     'switch',
     'stationary',
@@ -214,23 +220,18 @@
   }
   let layersOpen = $state(false);
   $effect(() => {
-    if (extra.has('loot-loose')) loot.ensure();
+    if (extra.has('loot-loose') || extra.has('loot-weapon')) loot.ensure();
   });
   const valuableMarkers = $derived.by(() => {
-    if (!extra.has('loot-loose') || !gameMap || !looseLoot || !loot.data) return [];
-    return valuableLooseMarkers(looseLoot[gameMap.id] ?? [], (id) => {
-      const it = loot.byId.get(id);
-      if (!it) return null;
-      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
-      return { value: Math.max(flea, 0, ...it.sellTo.map((o) => o.priceRUB)), name: it.shortName || it.name };
-    });
+    if (!(extra.has('loot-loose') || extra.has('loot-weapon')) || !gameMap || !looseLoot || !loot.data) return [];
+    return looseLootMarkers(looseLoot[gameMap.id] ?? [], (id) => loot.looseInfo(id), { valuable: extra.has('loot-loose'), weapon: extra.has('loot-weapon') });
   });
 
   let looseLoot = $state<LooseLoot | null>(null);
   let looseState = $state<'idle' | 'loading' | 'error'>('idle');
   let looseError = $state('');
   $effect(() => {
-    if (!(showCart || extra.has('loot-loose')) || looseLoot || looseState !== 'idle') return;
+    if (!(showCart || extra.has('loot-loose') || extra.has('loot-weapon')) || looseLoot || looseState !== 'idle') return;
     looseState = 'loading';
     loadLooseLoot(app.mode)
       .then((l) => {
@@ -535,7 +536,7 @@
         <button class="mini layers-btn" onclick={() => (layersOpen = !layersOpen)}>{layersOpen ? '▾' : '▸'} {_('More map layers')}{extra.size ? ` (${extra.size})` : ''}</button>
         {#if layersOpen}
           <div class="layers">
-            {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
+            {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || l.id === 'loot-weapon' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
               <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><i style="background:{l.color}"></i>{_(l.label)}</label>
             {/each}
           </div>

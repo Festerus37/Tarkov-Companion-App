@@ -45,6 +45,19 @@ class LootStore {
       });
   }
 
+  /** Whole weapon (handbook "Weapons", minus grenades)? */
+  isWeapon(it: LootItem): boolean {
+    const names = it.categories.flatMap((c) => this.chain(c)).map((c) => (this.catName.get(c) ?? '').toLowerCase());
+    return names.includes('weapons') && !names.some((n) => /throwable|grenade/.test(n));
+  }
+  /** What the loose-loot map layers need to know about an item. */
+  looseInfo(id: string): { value: number; name: string; weapon: boolean } | null {
+    const it = this.byId.get(id);
+    if (!it) return null;
+    const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
+    return { value: Math.max(flea, 0, ...it.sellTo.map((o) => o.priceRUB)), name: it.shortName || it.name, weapon: this.isWeapon(it) };
+  }
+
   /** Category and all its ancestors, deepest first. */
   chain(id: string): string[] {
     const out: string[] = [];

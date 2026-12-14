@@ -46,7 +46,9 @@
   // ---- sections ----
   const fleaPrice = (it: LootItem) => (it.noFlea ? null : (it.avg24h ?? it.lastLow));
   /** Flea: buyable on flea or from traders. FIR: only found, but sells. Misc: the rest. */
-  const sectionOf = (it: LootItem): Exclude<Sec, 'all'> => (it.buyFrom.length || fleaPrice(it) ? 'flea' : it.sellTo.length ? 'fir' : 'misc');
+  // Quest-only "Task items" (e.g. Prapor's letter) are never Flea items.
+  const isTaskItem = (it: LootItem) => it.categories.some((c) => loot.chain(c).some((x) => /^task items?$/i.test(loot.catName.get(x) ?? '')));
+  const sectionOf = (it: LootItem): Exclude<Sec, 'all'> => (isTaskItem(it) ? 'misc' : it.buyFrom.length || fleaPrice(it) ? 'flea' : it.sellTo.length ? 'fir' : 'misc');
   const secCount = $derived.by(() => {
     const c = { all: data?.items.length ?? 0, flea: 0, fir: 0, misc: 0 };
     for (const it of data?.items ?? []) c[sectionOf(it)]++;
@@ -261,8 +263,8 @@
       {#each children.get(parent) ?? [] as c (c.id)}
         {@const kids = children.get(c.id)?.length}
         <div class="row" style="--d:{depth}">
-          {#if kids}<button class="tw" onclick={() => toggle(c.id)}>{open.has(c.id) ? '▾' : '▸'}</button>{:else}<span class="tw"></span>{/if}
-          <button class="cat" class:on={catId === c.id} onclick={() => setQuery({ cat: catId === c.id ? null : c.id, obj: null })}>{c.name} <small>{count.get(c.id) ?? 0}</small></button>
+          {#if kids}<button class="tw" aria-label={open.has(c.id) ? _('Collapse') : _('Expand')} onclick={() => toggle(c.id)}>{open.has(c.id) ? '▾' : '▸'}</button>{:else}<span class="tw"></span>{/if}
+          <button class="cat" class:top={depth === 0} class:on={catId === c.id} onclick={() => setQuery({ cat: catId === c.id ? null : c.id, obj: null })}>{c.name} <small>{count.get(c.id) ?? 0}</small></button>
         </div>
         {#if kids && open.has(c.id)}{@render branch(c.id, depth + 1)}{/if}
       {/each}
@@ -542,7 +544,7 @@
   }
   .loot {
     display: grid;
-    grid-template-columns: 250px 1fr auto;
+    grid-template-columns: 280px 1fr auto;
     height: 100%;
     overflow: hidden;
   }
@@ -554,25 +556,33 @@
   }
   .row {
     display: flex;
-    align-items: center;
-    padding-left: calc(var(--d) * 14px);
+    align-items: stretch;
+    padding-left: calc(var(--d) * 18px);
   }
   .tw {
-    width: 16px;
+    width: 28px;
+    min-height: 30px;
     flex: none;
     background: none;
     border: none;
+    border-radius: 4px;
     padding: 0;
     color: var(--muted);
-    font-size: 0.75rem;
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+  .tw:hover {
+    background: var(--panel-2);
+    color: var(--accent);
   }
   .cat {
     flex: 1;
     text-align: left;
     background: none;
     border: none;
-    padding: 3px 6px;
-    font-size: 0.85rem;
+    padding: 5px 8px;
+    font-size: 0.95rem;
+    align-items: center;
     color: var(--text);
     border-radius: 3px;
     display: flex;
@@ -581,6 +591,11 @@
   }
   .cat small {
     color: var(--muted);
+  }
+  .cat.top {
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
   }
   .cat.on {
     background: var(--panel-2);

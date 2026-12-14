@@ -19,7 +19,8 @@
   import { isMiniWindow } from './lib/mini';
   import Onboarding from './lib/components/Onboarding.svelte';
   import Tour from './lib/tour/Tour.svelte';
-  import { readJson } from './lib/stores/persist';
+  import { readJson, writeJson } from './lib/stores/persist';
+  import ShotKeyPrompt from './lib/components/ShotKeyPrompt.svelte';
   import { i18n } from './lib/i18n/index.svelte';
   import StatsCapture from './lib/stats/StatsCapture.svelte';
   import { stats } from './lib/stats/stats.svelte';
@@ -51,12 +52,27 @@
   const section = $derived(router.route.parts[0] ?? '');
   let onboarded = $state(mini || readJson('onboarded', false));
   document.documentElement.lang = i18n.lang;
-  // Weekly stats reminder, once per app start, never on top of the intro or tour.
+  // After the tutorial (also if the app was closed halfway: it starts again,
+  // there is no skipping): screenshot-key prompt, then the weekly stats one.
+  let tourResumed = false;
+  $effect(() => {
+    if (mini || tourResumed || !onboarded || !app.data || tour.active || readJson('tourDone', false)) return;
+    tourResumed = true;
+    setTimeout(() => tour.start(), 800);
+  });
+  let shotKey = $state<'ask' | 'later' | 'ok'>(readJson('shotKeyOk', false) ? 'ok' : 'ask');
+  const tourOver = $derived(onboarded && !tour.active && !!app.data && readJson('tourDone', false));
+  const shotKeyOpen = $derived(!mini && shotKey === 'ask' && tourOver);
+  function shotKeyDone() {
+    writeJson('shotKeyOk', true);
+    shotKey = 'ok';
+  }
+  // Weekly stats reminder, once per app start, never on top of the intro, tour or key prompt.
   let statsAsked = false;
   $effect(() => {
-    if (mini || statsAsked || !inTauri || !onboarded || tour.active || !app.data || !readJson('tourDone', false)) return;
+    if (mini || statsAsked || !inTauri || shotKey !== 'ok' || !tourOver) return;
     statsAsked = true;
-    if (stats.due) setTimeout(() => !tour.active && (stats.open = true), 4000);
+    if (stats.due) setTimeout(() => !tour.active && (stats.open = true), 600);
   });
 </script>
 
@@ -118,6 +134,7 @@
   <Onboarding ondone={() => (onboarded = true)} />
 {/if}
 <Tour />
+{#if shotKeyOpen}<ShotKeyPrompt ondone={shotKeyDone} onlater={() => (shotKey = 'later')} />{/if}
 {#if stats.open && !mini}<StatsCapture />{/if}
 
 {#if !mini && app.data && app.stale}

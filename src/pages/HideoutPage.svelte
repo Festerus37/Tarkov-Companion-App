@@ -159,7 +159,7 @@
   }
   .grid {
     display: grid;
-    gap: 14px 12px;
+    gap: 26px 28px;
     align-items: stretch;
   }
   .head {
@@ -173,18 +173,21 @@
   .head.focus {
     border-bottom-color: var(--accent);
   }
+  /* Station pictures are small icons: show them whole and never blow them up. */
   .pic {
-    height: 120px;
+    height: 84px;
     border-radius: 5px;
-    overflow: hidden;
     background: var(--panel-2);
     display: grid;
     place-items: center;
+    padding: 8px;
   }
   .pic img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    max-width: 100%;
+    max-height: 68px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
   }
   h3 {
     margin: 8px 0 4px;

@@ -41,9 +41,11 @@ class Tour {
     if (!this.active) this.stop();
     else if (STEPS[this.step].route) location.hash = STEPS[this.step].route!;
   }
+  /** Tutorial finished: back to the main page, where the screenshot-key prompt follows. */
   stop() {
     this.step = -1;
     writeJson('tourDone', true);
+    location.hash = '#/';
   }
 }
 export const tour = new Tour();

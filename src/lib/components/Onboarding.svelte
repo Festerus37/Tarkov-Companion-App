@@ -9,8 +9,10 @@
 
   let step = $state<'lang' | 'welcome'>('lang');
   let name = $state(app.progress.name ?? '');
-  let faction = $state<Faction>(app.progress.faction === 'BEAR' ? 'BEAR' : 'USEC');
-  let level = $state(app.progress.level || 1);
+  // Nothing preselected: Continue unlocks once name, side and level are in.
+  let faction = $state<Faction | null>(app.progress.faction === 'BEAR' || app.progress.faction === 'USEC' ? app.progress.faction : null);
+  let level = $state<number | null>(null);
+  const ready = $derived(!!name.trim() && !!faction && !!level && level >= 1 && level <= 79);
 
   function pick(l: Lang) {
     if (l !== i18n.lang) {
@@ -20,7 +22,8 @@
     step = 'welcome';
   }
 
-  function finish(withTour: boolean) {
+  function finish() {
+    if (!ready || !faction || !level) return;
     app.setName(name);
     app.setFaction(faction);
     app.setLevel(level);
@@ -30,8 +33,7 @@
     writeJson(key, { ...readJson<Record<string, unknown>>(key, {}), name: name.trim().slice(0, 32), faction, level });
     writeJson('onboarded', true);
     ondone();
-    if (withTour) setTimeout(() => tour.start(), 300);
-    else writeJson('tourDone', true);
+    setTimeout(() => tour.start(), 300);
   }
 </script>
 
@@ -67,10 +69,17 @@
     </div>
   {:else}
     <div class="welcome">
-      <h1>{_('Welcome, PMC')}</h1>
-      <p class="intro">
-        {_('This is your squad\'s Tarkov companion: quests with objectives and needed items, maps with spawns and extracts, a Raid Planner that routes you through your quests, loot prices and hideout upgrades. It reads the game\'s log files to tick finished quests by itself. It never touches the game, so there is no ban risk.')}
-      </p>
+      {#if i18n.lang === 'sk'}
+        <div class="letter">
+          <p>Zdravičko Warius, myslel som si, že si vyberieš túto možnosť. Aj tak ma veľmi teší, že si sa rozhodol skúsiť túto aplikáciu, verím, že bude nápomocná.</p>
+          <p>PS. Čaká ťa tutoriál a nedá sa skipnúť, lebo viem, že by to bola prvá vec, čo by si spravil. Je to pre tvoje aj naše dobro.</p>
+          <p class="sig">Fester</p>
+        </div>
+      {:else}
+        <div class="letter">
+          <p>Greetings adventurer... I mean Chosen One... I mean PMC. Hope you find this app useful in your oncoming raids with your beloved squad that has more of your dogtags than the enemy. Good luck in escaping Tarkov.</p>
+        </div>
+      {/if}
       <label>
         <span>{_('Your name')}</span>
         <input bind:value={name} maxlength="32" placeholder={_('In-game name')} />
@@ -85,11 +94,10 @@
       </div>
       <label>
         <span>{_('Level')}</span>
-        <input type="number" min="1" max="79" bind:value={level} />
+        <input type="number" min="1" max="79" bind:value={level} placeholder="1–79" />
       </label>
       <div class="go">
-        <button class="primary" onclick={() => finish(true)}>{_('Start with a quick tour')}</button>
-        <button onclick={() => finish(false)}>{_('Skip the tour')}</button>
+        <button class="primary" disabled={!ready} onclick={finish}>{_('Continue')}</button>
       </div>
       <button class="back" onclick={() => (step = 'lang')}>← {_('Language')}</button>
     </div>
@@ -141,17 +149,19 @@
     flex-direction: column;
     gap: 14px;
   }
-  h1 {
-    margin: 0;
-    color: var(--accent);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    font-size: 1.5rem;
+  .letter {
+    border-left: 3px solid var(--accent);
+    padding: 2px 0 2px 14px;
+    line-height: 1.55;
   }
-  .intro {
+  .letter p {
+    margin: 0 0 8px;
+  }
+  .letter .sig {
+    text-align: right;
+    color: var(--accent);
+    font-style: italic;
     margin: 0;
-    line-height: 1.5;
-    color: var(--muted);
   }
   label,
   .side {
@@ -184,9 +194,13 @@
     padding: 10px;
   }
   .primary {
-    border-color: var(--accent);
-    color: var(--accent);
     font-weight: 700;
+  }
+  .primary:disabled {
+    background: transparent;
+    color: var(--muted);
+    border-color: var(--line);
+    cursor: not-allowed;
   }
   .back {
     align-self: flex-start;

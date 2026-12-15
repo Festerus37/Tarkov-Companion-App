@@ -518,4 +518,5 @@ export const SK: Record<string, string> = {
   "Up to date": "Aktuálna verzia",
   "Bookmark this view with current filters": "Uložiť toto zobrazenie s aktuálnymi filtrami",
   "Bookmark this item": "Uložiť tento predmet do záložiek",
+  "Open the Raid Planner on that map when I ping": "Pri pingu otvoriť plánovač raidu na danej mape",
 };

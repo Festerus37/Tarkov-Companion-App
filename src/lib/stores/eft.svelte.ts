@@ -284,6 +284,9 @@ class EftStore {
           at: Date.now(),
         };
         writeJson('eft:myPin', this.myPin);
+        // Jump to the Planner on this map (PMC or Scav raid alike), keeping its
+        // options if it's already open there.
+        if (settings.s.pingOpensPlanner && !location.hash.startsWith(`#/planner/${this.currentMap}`)) location.hash = `#/planner/${this.currentMap}`;
         if (settings.s.deletePinShots) {
           // Give the game a moment to finish writing the file.
           setTimeout(() => void deleteShots([f.path]).catch(() => {}), 10_000);

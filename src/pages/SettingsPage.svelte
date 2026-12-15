@@ -106,6 +106,7 @@
   <section>
     <h2>{_('Position pins')} <span class="pill {eft.shotStatus}">{_(STATUS[eft.shotStatus])}</span></h2>
     <label><input type="checkbox" checked={settings.s.screenshotPins} onchange={() => toggle('screenshotPins', true)} /> {_('Screenshot in raid = "you are here" pin on the planner, shared with the squad')}</label>
+    <label><input type="checkbox" checked={settings.s.pingOpensPlanner} onchange={() => toggle('pingOpensPlanner')} /> {_('Open the Raid Planner on that map when I ping')}</label>
     <label><input type="checkbox" checked={settings.s.deletePinShots} onchange={() => toggle('deletePinShots')} /> {_('Delete ping screenshots after use')}</label>
     <div class="folder">
       <ConfirmButton

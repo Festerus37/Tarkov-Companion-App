@@ -1,4 +1,5 @@
-# Draws our own installer art (NSIS sidebar 164x314 + header 150x57). Run from the repo root.
+# Draws our own installer art (NSIS sidebar 164x314 + header 150x57) and the
+# installer/uninstaller icons (supply crate with a drop arrow). Run from the repo root.
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import random, math
 random.seed(7)
@@ -60,3 +61,47 @@ d.text((11*S,34*S),'C O M P A N I O N',font=font(7*S,False),fill=(228,223,207))
 hazard(d,0,(H-6)*S,W*S,H*S,S,4)
 d.rectangle([W*S-4*S,0,W*S,H*S],fill=KH)
 im.resize((W,H),Image.LANCZOS).save('src-tauri/installer/header.bmp')
+
+# Installer icons: the app's khaki-framed tile with a supply crate; arrow down = install, red arrow up = uninstall.
+KHD=(150,138,100); IBG=(22,24,26); RED=(224,82,79); DK=(14,15,16)
+def icon(size, up=False):
+    S=16; N=size*S; im=Image.new('RGBA',(N,N),(0,0,0,0)); d=ImageDraw.Draw(im)
+    u=lambda v: v*N
+    small=size<=24
+    bw=0.06 if not small else 0.09
+    d.rounded_rectangle([u(0.02),u(0.02),u(0.98),u(0.98)],radius=u(0.2),fill=KH)
+    d.rounded_rectangle([u(0.02+bw),u(0.02+bw),u(0.98-bw),u(0.98-bw)],radius=u(0.2-bw*0.8),fill=IBG)
+    # crate
+    x0,x1,y0,y1=0.22,0.78,0.47,0.84
+    if small: x0,x1,y0,y1=0.2,0.8,0.5,0.84
+    d.rectangle([u(x0),u(y0),u(x1),u(y1)],fill=KH)
+    lid=0.075 if not small else 0.1
+    d.rectangle([u(x0-0.03),u(y0),u(x1+0.03),u(y0+lid)],fill=KH)
+    d.line([(u(x0),u(y0+lid)),(u(x1),u(y0+lid))],fill=DK,width=int(u(0.02 if not small else 0.05)))
+    if not small:
+        # slats
+        for fx in (0.33,0.67):
+            x=x0+(x1-x0)*fx
+            d.line([(u(x),u(y0+lid+0.02)),(u(x),u(y1))],fill=KHD,width=int(u(0.012)))
+        # stencil crosshair
+        cx,cy=(x0+x1)/2,(y0+lid+y1)/2+0.005; r=0.085
+        d.ellipse([u(cx-r),u(cy-r),u(cx+r),u(cy+r)],outline=DK,width=int(u(0.022)))
+        L=0.13; g=0.035; w=int(u(0.022))
+        d.line([(u(cx-L),u(cy)),(u(cx-g),u(cy))],fill=DK,width=w); d.line([(u(cx+g),u(cy)),(u(cx+L),u(cy))],fill=DK,width=w)
+        d.line([(u(cx),u(cy-L)),(u(cx),u(cy-g))],fill=DK,width=w); d.line([(u(cx),u(cy+g)),(u(cx),u(cy+L))],fill=DK,width=w)
+    # arrow
+    col=RED if up else KH
+    cx=0.5; ay0,ay1=(0.13,0.42) if not small else (0.12,0.46)
+    sw=0.085 if not small else 0.13; hw=0.17 if not small else 0.22; hh=0.12 if not small else 0.16
+    if not up:
+        d.rectangle([u(cx-sw/2),u(ay0),u(cx+sw/2),u(ay1-hh)],fill=col)
+        d.polygon([(u(cx-hw),u(ay1-hh)),(u(cx+hw),u(ay1-hh)),(u(cx),u(ay1))],fill=col)
+    else:
+        d.rectangle([u(cx-sw/2),u(ay0+hh),u(cx+sw/2),u(ay1)],fill=col)
+        d.polygon([(u(cx-hw),u(ay0+hh)),(u(cx+hw),u(ay0+hh)),(u(cx),u(ay0))],fill=col)
+    return im.resize((size,size),Image.LANCZOS)
+
+for name,up in (('installer',False),('uninstaller',True)):
+    sizes=[16,20,24,32,40,48,64,128,256]
+    imgs=[icon(s,up) for s in sizes]
+    imgs[-1].save(f'src-tauri/installer/{name}.ico',format='ICO',sizes=[(s,s) for s in sizes],append_images=imgs[:-1])

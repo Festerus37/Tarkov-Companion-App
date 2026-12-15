@@ -88,6 +88,10 @@
           <div class="name">{_('Open')}</div>
           <div class="side">{sl.name}</div>
         </header>
+        <div class="stamp" aria-hidden="true">
+          <b>{_('Confidential')}</b>
+          <span>{_('On the way to Tarkov')}</span>
+        </div>
       {/if}
     </div>
   {/each}
@@ -114,8 +118,42 @@
     justify-content: space-between;
   }
   .pmc.empty {
-    opacity: 0.4;
     border-style: dashed;
+    border-color: color-mix(in srgb, var(--c) 25%, var(--line));
+  }
+  .pmc.empty > :not(.stamp) {
+    opacity: 0.4;
+  }
+  /* Rubber stamp across an open slot. */
+  .stamp {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-24deg);
+    width: 118%;
+    padding: 10px 0 9px;
+    text-align: center;
+    color: #c8423a;
+    border-top: 3px double #c8423a;
+    border-bottom: 3px double #c8423a;
+    background: rgba(12, 13, 15, 0.55);
+    opacity: 0.85;
+    pointer-events: none;
+    font-family: 'Courier New', ui-monospace, monospace;
+    text-transform: uppercase;
+    line-height: 1.15;
+  }
+  .stamp b {
+    display: block;
+    font-size: clamp(1.1rem, 1.9vw, 1.7rem);
+    letter-spacing: 0.22em;
+    font-weight: 900;
+  }
+  .stamp span {
+    display: block;
+    font-size: clamp(0.62rem, 0.85vw, 0.8rem);
+    letter-spacing: 0.18em;
+    font-weight: 700;
   }
   .photo {
     position: absolute;

@@ -23,10 +23,16 @@ export type LayerId =
   | 'cont-stash'
   | 'cont-weapon'
   | 'cont-tech'
+  | 'cont-pc'
+  | 'cont-bag'
+  | 'cont-body'
+  | 'cont-furniture'
+  | 'cont-crate'
   | 'cont-med'
   | 'cont-safe'
   | 'cont-food'
   | 'loot-loose'
+  | 'loot-weapon'
   | 'hazard'
   | 'switch'
   | 'stationary'
@@ -66,9 +72,15 @@ export const LAYERS: LayerDef[] = [
   { id: 'cont-stash', label: 'Hidden stashes', group: 'Loot', color: '#3fae6a', defaultOn: false },
   { id: 'cont-safe', label: 'Safes & cash registers', group: 'Loot', color: '#e0c050', defaultOn: false },
   { id: 'cont-weapon', label: 'Weapon & ammo boxes', group: 'Loot', color: '#c0613a', defaultOn: false },
-  { id: 'cont-tech', label: 'Tech crates, toolboxes & PCs', group: 'Loot', color: '#4f9fd6', defaultOn: false },
+  { id: 'loot-weapon', label: 'Loose weapon spawns', group: 'Loot', color: '#ff8a50', defaultOn: false },
+  { id: 'cont-pc', label: 'PCs', group: 'Loot', color: '#7fd0ff', defaultOn: false },
+  { id: 'cont-tech', label: 'Tech crates & toolboxes', group: 'Loot', color: '#3f7fc0', defaultOn: false },
   { id: 'cont-med', label: 'Medical containers', group: 'Loot', color: '#e66b8a', defaultOn: false },
   { id: 'cont-food', label: 'Ration crates & fridges', group: 'Loot', color: '#9ac24a', defaultOn: false },
+  { id: 'cont-bag', label: 'Jackets & bags', group: 'Loot', color: '#a98bd6', defaultOn: false },
+  { id: 'cont-furniture', label: 'Drawers & filing cabinets', group: 'Loot', color: '#c9a77a', defaultOn: false },
+  { id: 'cont-crate', label: 'Wooden crates', group: 'Loot', color: '#8a6d3b', defaultOn: false },
+  { id: 'cont-body', label: 'Dead bodies', group: 'Loot', color: '#b0b8a0', defaultOn: false },
   { id: 'container', label: 'Other containers', group: 'Loot', color: '#7a6a4f', defaultOn: false },
   { id: 'switch', label: 'Switches & levers', group: 'Usable', color: '#5ad1e6', defaultOn: false },
   { id: 'stationary', label: 'Stationary weapons', group: 'Usable', color: '#b0b0b0', defaultOn: false },
@@ -269,32 +281,59 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
   return out;
 }
 
-/** Container sub-layer by the container's name. */
+/** Container sub-layer by the container's name (tarkov.dev's English names). */
 export function containerLayer(name: string): LayerId {
   const n = name.toLowerCase();
   if (/cache|stash/.test(n)) return 'cont-stash';
   if (/safe|register/.test(n)) return 'cont-safe';
   if (/weapon|ammo|grenade|rifle/.test(n)) return 'cont-weapon';
   if (/med/.test(n)) return 'cont-med';
-  if (/tool|technical|pc block|computer|server|electronic/.test(n)) return 'cont-tech';
+  if (/pc block|computer|server/.test(n)) return 'cont-pc';
+  if (/tool|technical|electronic/.test(n)) return 'cont-tech';
   if (/ration|fridge|food/.test(n)) return 'cont-food';
+  if (/jacket|bag|suitcase|backpack|pocket/.test(n)) return 'cont-bag';
+  if (/drawer|cabinet|desk|locker/.test(n)) return 'cont-furniture';
+  if (/dead|body|corpse|scav$/.test(n)) return 'cont-body';
+  if (/wooden crate|crate|box/.test(n)) return 'cont-crate';
   return 'container';
 }
 
-/** Loose-loot spots where something worth at least `min` roubles can appear. */
-export function valuableLooseMarkers(
+export interface LooseInfo {
+  value: number;
+  name: string;
+  weapon: boolean;
+}
+
+/** Loose-loot spots: where something worth at least `min` roubles can appear
+ *  (valuable layer), and where a whole weapon can lie (weapon layer). */
+export function looseLootMarkers(
   spots: { items: string[]; pos: Pos }[],
-  priceOf: (id: string) => { value: number; name: string } | null,
+  info: (id: string) => LooseInfo | null,
+  want: { valuable: boolean; weapon: boolean },
   min = 40_000,
 ): MarkerSpec[] {
   const out: MarkerSpec[] = [];
+  const k = (n: number) => `${Math.round(n / 1000)}k`;
   spots.forEach((s, i) => {
-    const vals = s.items
-      .map((id) => priceOf(id))
-      .filter((v): v is { value: number; name: string } => !!v && v.value >= min)
-      .sort((a, b) => b.value - a.value);
+    const all = s.items.map((id) => info(id)).filter((v): v is LooseInfo => !!v);
+    if (want.weapon) {
+      const guns = all.filter((v) => v.weapon).sort((a, b) => b.value - a.value);
+      if (guns.length)
+        out.push({
+          id: `lw:${i}`,
+          layer: 'loot-weapon',
+          pos: s.pos,
+          title: guns
+            .slice(0, 3)
+            .map((v) => v.name)
+            .join(', '),
+          subtitle: guns.length > 3 ? `+${guns.length - 3} more weapons can spawn here` : 'Can spawn here',
+          radius: 4,
+        });
+    }
+    if (!want.valuable) return;
+    const vals = all.filter((v) => !v.weapon && v.value >= min).sort((a, b) => b.value - a.value);
     if (!vals.length) return;
-    const k = (n: number) => `${Math.round(n / 1000)}k`;
     out.push({
       id: `vl:${i}`,
       layer: 'loot-loose',
@@ -378,7 +417,7 @@ export function pinMarkers(pins: { id: string; name: string; color: string; pin:
       ahead: p.pin.ahead,
       color: p.color,
       title: p.name,
-      subtitle: mins < 1 ? 'just now' : `${mins} min ago`,
+      subtitle: mins < 1 ? 'just now' : mins < 90 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`,
       label: p.name,
       anyFloor: true,
     };

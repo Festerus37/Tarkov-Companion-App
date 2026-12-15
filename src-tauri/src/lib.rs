@@ -127,6 +127,17 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // Closing the main window quits the whole app. Without this the hidden raid
+        // windows (hotkey overlay) kept the process alive in the background, still
+        // holding the hotkey, so the next start couldn't register it.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
         .invoke_handler(tauri::generate_handler![http_request, eft_paths, eft_list_files, eft_read_log, eft_delete_shots, eft_path_exists, eft_read_image, eft_delete_image])
         .run(tauri::generate_context!())
         .expect("error while running Tarkov Companion");

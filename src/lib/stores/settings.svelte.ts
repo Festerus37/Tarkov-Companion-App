@@ -17,6 +17,10 @@ export interface Settings {
   screenshotPins: boolean;
   /** Delete a screenshot once it has been turned into a pin. */
   deletePinShots: boolean;
+  /** A new ping of mine opens the Raid Planner on that map. */
+  pingOpensPlanner: boolean;
+  /** Global hotkey that shows/hides the raid overlay ('' = off), e.g. "Ctrl+KeyO". */
+  overlayKey: string;
 }
 
 const DEFAULTS: Settings = {
@@ -28,6 +32,8 @@ const DEFAULTS: Settings = {
   trackStarted: false,
   screenshotPins: true,
   deletePinShots: false,
+  pingOpensPlanner: true,
+  overlayKey: '',
 };
 
 class SettingsStore {

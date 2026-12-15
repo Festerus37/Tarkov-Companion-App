@@ -269,7 +269,7 @@ function markLogCutoff(mode: GameMode) {
 
 export type QuestStatus = 'completed' | 'started' | 'available' | 'locked' | 'other-faction';
 /** What the UI calls each status (Tomas: "finished"; locked/other faction show nothing). */
-export const STATUS_LABEL: Record<QuestStatus, string> = { completed: 'finished', started: 'started', available: 'available', locked: '', 'other-faction': '' };
+export const STATUS_LABEL: Record<QuestStatus, string> = { completed: 'finished', started: 'started', available: '', locked: '', 'other-faction': '' };
 
 function factionOk(task: Task, faction: Faction) {
   if (faction === 'Any' || !task.factionName || task.factionName === 'Any') return true;

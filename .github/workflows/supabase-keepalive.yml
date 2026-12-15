@@ -1,0 +1,22 @@
+name: Keep squad database awake
+
+# Supabase pauses free projects after about a week without database use, and
+# squad sync then stops. One tiny read a day counts as use. The key is the
+# publishable one (also shipped in the app); row-level security still applies.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the database
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "apikey: sb_publishable_hru2ofaTLKn5Szq1BkchPA_6VKzy3zW" \
+            "https://yimfbtjzbzhvmokfppeb.supabase.co/rest/v1/squads?select=id&limit=1")
+          echo "HTTP $code"
+          # 540 = project already paused: restore it in the Supabase dashboard.
+          test "$code" -lt 500

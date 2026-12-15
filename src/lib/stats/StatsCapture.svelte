@@ -5,12 +5,14 @@
   import { t as _ } from '../i18n/index.svelte';
   import { deleteImage, inTauri, listFiles, readImage, type FileEntry } from '../eft/native';
   import { eft } from '../stores/eft.svelte';
-  import { parseStats, STAT_FIELDS, type PlayerStats } from './parse';
+  import { parseScreenshotName } from '../eft/logParse';
+  import { STAT_FIELDS, type PlayerStats } from './parse';
   import { stats } from './stats.svelte';
 
   let phase = $state<'wait' | 'reading' | 'review'>('wait');
   let err = $state('');
   let draft = $state<Record<string, string>>({});
+  let avatar = $state<string | undefined>(undefined);
   let shot = $state<FileEntry | null>(null);
   const since = Date.now() - 5_000;
   const tried = new Set<string>();
@@ -22,7 +24,7 @@
       try {
         const files = [...(await listFiles(dir, 'png', since)), ...(await listFiles(dir, 'jpg', since))].filter((f) => f.modified_ms >= since);
         // Position pins (in raid) carry coordinates in the name; skip those.
-        const f = files.filter((x) => !/\[.*,.*\]/.test(x.name) && !tried.has(x.path)).sort((a, b) => b.modified_ms - a.modified_ms)[0];
+        const f = files.filter((x) => !parseScreenshotName(x.name) && !tried.has(x.path)).sort((a, b) => b.modified_ms - a.modified_ms)[0];
         if (f && phase === 'wait') void read(f, dir);
       } catch (e) {
         err = e instanceof Error ? e.message : String(e);
@@ -39,9 +41,10 @@
       // The game may still be writing it.
       await new Promise((r) => setTimeout(r, 1500));
       const bytes = await readImage(f.path, dir);
-      const { ocrImage } = await import('./ocr');
-      const s = parseStats(await ocrImage(bytes));
+      const { ocrStats } = await import('./ocr');
+      const s = await ocrStats(bytes);
       draft = Object.fromEntries(STAT_FIELDS.map((x) => [x.key, s[x.key] !== undefined ? String(s[x.key]) : '']));
+      avatar = s.avatar ?? stats.mine?.avatar;
       void deleteImage(f.path, dir).catch(() => {});
       phase = 'review';
     } catch (e) {
@@ -52,16 +55,17 @@
 
   function byHand() {
     draft = Object.fromEntries(STAT_FIELDS.map((x) => [x.key, stats.mine?.[x.key] !== undefined ? String(stats.mine[x.key]) : '']));
+    avatar = stats.mine?.avatar;
     phase = 'review';
   }
 
   function save() {
-    const s: PlayerStats = { at: Date.now() };
+    const s: PlayerStats = { at: Date.now(), avatar };
     for (const f of STAT_FIELDS) {
       const n = Number((draft[f.key] ?? '').replace(',', '.').replace(/[^\d.]/g, ''));
       if (draft[f.key]?.trim() && Number.isFinite(n)) s[f.key] = n;
     }
-    if (s.kd === undefined && s.kills !== undefined && s.deaths) s.kd = Math.round((s.kills / s.deaths) * 100) / 100;
+    if (s.kills !== undefined && s.kia) s.kd = Math.round((s.kills / s.kia) * 100) / 100;
     stats.save(s);
     stats.open = false;
   }
@@ -73,7 +77,7 @@
   {#if phase === 'wait'}
     <ol>
       <li>{_('In the game, open Character → Overall (the stats screen).')}</li>
-      <li>{_('Press the game\'s screenshot key (default Print Screen).')}</li>
+      <li>{_('Press the game\'s screenshot key (the one you set instead of Print Screen).')}</li>
       <li>{_('The app reads the numbers from that screenshot and deletes it.')}</li>
     </ol>
     {#if !inTauri}
@@ -88,10 +92,13 @@
     <p class="wait"><span class="spin"></span>{_('Reading the numbers…')}</p>
   {:else}
     <p class="muted small">{_('Check the numbers; fix anything that was misread.')}</p>
+    <div class="review">
+    {#if avatar}<img class="avatar" src={avatar} alt="" />{/if}
     <div class="fields">
       {#each STAT_FIELDS as f (f.key)}
         <label><span>{_(f.label)}</span><input bind:value={draft[f.key]} inputmode="decimal" /></label>
       {/each}
+    </div>
     </div>
   {/if}
   <div class="row">
@@ -157,7 +164,19 @@
       transform: rotate(360deg);
     }
   }
+  .review {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+  .avatar {
+    width: 96px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #000;
+  }
   .fields {
+    flex: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 6px 14px;
@@ -176,10 +195,6 @@
   }
   .grow {
     flex: 1;
-  }
-  .primary {
-    border-color: var(--accent);
-    color: var(--accent);
   }
   .bad {
     color: var(--bad);

@@ -54,7 +54,13 @@ export function buildPlannerInput(tasks: Task[], map: GameMap, doneObjectives: S
 export function pmcExits(map: GameMap): ExitOption[] {
   return (map.extracts ?? [])
     .filter((e) => e.position && (e.faction ?? '').toLowerCase() !== 'scav')
-    .map((e) => ({ id: e.id, name: e.name ?? 'Extract', pos: e.position! }));
+    .map((e) => ({
+      id: e.id,
+      name: e.name ?? 'Extract',
+      pos: e.position!,
+      // co-op (shared PMC + Scav) extracts: shown and pickable, never chosen by Auto (Tomas)
+      coop: (e.faction ?? '').toLowerCase() === 'shared' || /co-?op/i.test(e.name ?? ''),
+    }));
 }
 
 /** Does a tracked quest have anything to route or do on this map? */

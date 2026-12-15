@@ -8,6 +8,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import type { GameMap } from '../api/types';
   import { loadSvg, type MapViewConfig } from '../api/tarkovdev';
+  import { GLYPHS, SHAPES, shapeFor, type GlyphPart } from './icons';
   import { configBounds, makeCrs, toLatLng, svgBoundsOf } from './crs';
   import { floorBadges, floorOfPos, orderFloors } from './floors';
   import { layerById, type LayerId, type MapLine, type MarkerSpec } from './markers';
@@ -165,28 +166,43 @@
     }
   }
 
-  type Shape = 'spawn' | 'extract' | 'transit' | 'boss';
-  function shapeFor(layer: LayerId): Shape | null {
-    if (layer === 'spawn-boss') return 'boss';
-    if (layer.startsWith('spawn-')) return 'spawn';
-    if (layer.startsWith('extract-')) return 'extract';
-    if (layer === 'transit') return 'transit';
-    return null;
+  // Canvas marker that draws a layer glyph (icons.ts) on a coloured disc.
+  const glyphCache = new Map<LayerId, { d: Path2D; h: boolean }[]>();
+  function glyphPaths(layer: LayerId) {
+    let g = glyphCache.get(layer);
+    if (!g) {
+      g = (GLYPHS[layer] as GlyphPart[]).map((p) => ({ d: new Path2D(p.d), h: !!p.h }));
+      glyphCache.set(layer, g);
+    }
+    return g;
   }
-  const SHAPES: Record<Shape, (c: string) => string> = {
-    // Downward arrow: "you drop in here".
-    spawn: (c) =>
-      `<svg viewBox="0 0 20 20"><path d="M10 19 1.5 8.5H6.5V1h7v7.5h5Z" fill="${c}" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
-    // Open door with a frame.
-    extract: (c) =>
-      `<svg viewBox="0 0 20 20"><rect x="2.5" y="1" width="15" height="18" rx="1.5" fill="#111"/><path d="M5 3.2h10V18H5Z" fill="#26282b"/><path d="M5 3.2 12.5 5v14.2L5 18Z" fill="${c}"/><circle cx="10.6" cy="11.4" r="1.1" fill="#111"/></svg>`,
-    // Our own skull: rounded cranium, two eye holes, nose notch, teeth.
-    boss: (c) =>
-      `<svg viewBox="0 0 20 20"><path d="M10 1.2c-4.6 0-7.6 3.1-7.6 7.2 0 2.3 1 3.9 2.6 4.9v2.4c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-2.4c1.6-1 2.6-2.6 2.6-4.9 0-4.1-3-7.2-7.6-7.2Z" fill="${c}" stroke="#111" stroke-width="1.2"/><ellipse cx="6.9" cy="8.9" rx="1.9" ry="2.1" fill="#111"/><ellipse cx="13.1" cy="8.9" rx="1.9" ry="2.1" fill="#111"/><path d="M10 11.2 8.9 13.2h2.2Z" fill="#111"/><path d="M7.6 14.6v2.3M10 14.6v2.3M12.4 14.6v2.3" stroke="#111" stroke-width="1"/></svg>`,
-    // Double chevron, like the in-game transit sign.
-    transit: (c) =>
-      `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="${c}" stroke="#111" stroke-width="1.3"/><path d="m5 5.5 4.5 4.5L5 14.5M10.5 5.5 15 10l-4.5 4.5" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const GlyphMarker: new (ll: L.LatLngExpression, o: L.CircleMarkerOptions) => L.CircleMarker = (L.CircleMarker as any).extend({
+    _updatePath(this: any) {
+      const r = this._renderer;
+      if (!r?._drawing || this._empty()) return;
+      const ctx: CanvasRenderingContext2D = r._ctx;
+      const o = this.options;
+      const rad: number = this._radius;
+      const k = (rad * 2) / 20;
+      ctx.save();
+      ctx.globalAlpha = o.opacity ?? 1;
+      ctx.translate(this._point.x - rad, this._point.y - rad);
+      ctx.scale(k, k);
+      ctx.beginPath();
+      ctx.arc(10, 10, 9, 0, Math.PI * 2);
+      ctx.fillStyle = o.fillColor;
+      ctx.fill();
+      ctx.lineWidth = (o.weight ?? 1) * 1.2 / k;
+      ctx.strokeStyle = o.color;
+      ctx.stroke();
+      for (const p of o.glyph as { d: Path2D; h: boolean }[]) {
+        ctx.fillStyle = p.h ? o.fillColor : '#111';
+        ctx.fill(p.d);
+      }
+      ctx.restore();
+    },
+  });
 
   /** "(PMC)", "(SCAV)" or "(PMC & SCAV)"; co-op names already say so. */
   function extractSuffix(m: MarkerSpec) {
@@ -271,6 +287,16 @@
           riseOnHover: true,
         });
         if (label) labelled.push({ id: m.id, layer: layer as L.Marker, prio: m.layer === 'extract-pmc' ? 0 : m.layer === 'extract-shared' ? 1 : m.layer === 'spawn-boss' ? 3 : 2 });
+      } else if (GLYPHS[m.layer]) {
+        // Icon on a disc, still drawn on the canvas (cheap with many markers).
+        layer = new GlyphMarker(toLatLng(m.pos), {
+          glyph: glyphPaths(m.layer),
+          radius: Math.max(6.5, (m.radius ?? 6) + 2.5),
+          color: '#111',
+          weight: 1,
+          fillColor: color,
+          fillOpacity: 0.95,
+        } as L.CircleMarkerOptions);
       } else {
         layer = L.circleMarker(toLatLng(m.pos), {
           radius: m.radius ?? (m.layer === 'container' ? 4 : 6),

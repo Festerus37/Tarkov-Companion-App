@@ -15,13 +15,20 @@
 
   // List filters (kept in memory for the session; bookmarks can add URL filters later).
   let q = $state('');
-  // Started quests first; before any are known (new install), what can be taken.
-  let status = $state<'started' | 'available' | 'completed' | 'tracked' | 'shared' | 'any'>(app.progress.started?.length ? 'started' : 'available');
+  // Started quests first; before any are known (new install), everything.
+  let status = $state<'started' | 'completed' | 'tracked' | 'shared' | 'any'>(app.progress.started?.length ? 'started' : 'any');
   let trader = $state('');
   let map = $state('');
   let kappaOnly = $state(false);
 
-  const traders = $derived([...new Set((app.data?.tasks ?? []).map((t) => t.trader.name))].sort());
+  // Traders in the game's own order (as on the Traders screen), unknown ones after, A–Z.
+  const TRADER_ORDER = ['Prapor', 'Therapist', 'Fence', 'Skier', 'Peacekeeper', 'Mechanic', 'Ragman', 'Jaeger', 'Ref', 'Lightkeeper', 'BTR Driver'];
+  const traderRank = (n: string) => {
+    const i = TRADER_ORDER.indexOf(n);
+    return i < 0 ? TRADER_ORDER.length : i;
+  };
+  const byTrader = (a: string, b: string) => traderRank(a) - traderRank(b) || a.localeCompare(b);
+  const traders = $derived([...new Set((app.data?.tasks ?? []).map((t) => t.trader.name))].sort(byTrader));
   const maps = $derived(
     [...new Map((app.data?.maps ?? []).map((m) => [m.normalizedName, m.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])),
   );
@@ -41,7 +48,7 @@
         if (s && !t.name.toLowerCase().includes(s)) return false;
         return true;
       })
-      .sort((a, b) => (a.minPlayerLevel ?? 0) - (b.minPlayerLevel ?? 0) || a.name.localeCompare(b.name));
+      .sort((a, b) => byTrader(a.trader.name, b.trader.name) || a.name.localeCompare(b.name));
   });
 
   /** "LL2" for the quest's own trader, "Prapor LL2" when another trader's loyalty is needed. */
@@ -57,6 +64,8 @@
     locked: 'warn',
     'other-faction': 'bad',
   };
+  // Tutorial: highlight Track on the first listed quest that happens on a map, so the planner has something to show.
+  const tourTrackId = $derived(filtered.find((t) => questMaps(t).length > 0)?.id);
 </script>
 
 {#if task}
@@ -71,7 +80,6 @@
       <input placeholder={_('Filter quests…')} bind:value={q} />
       <select bind:value={status}>
         <option value="started">{_('Started')}</option>
-        <option value="available">{_('Available')}</option>
         <option value="completed">{_('Finished')}</option>
         <option value="any">{_('All')}</option>
         <option value="tracked">{_('Tracked')}</option>
@@ -93,7 +101,7 @@
 
     <table>
       <thead>
-        <tr><th>{_('Quest')}</th><th>{_('Trader')}</th><th title={_('Trader loyalty level needed to get the quest')}>{_('Loyalty')}</th><th>{_('Maps')}</th><th>{_('Lvl')}</th><th>{_('Status')}</th>{#if squad.session}<th>{_('Squad')}</th>{/if}<th></th></tr>
+        <tr><th>{_('Quest')}</th><th>{_('Trader')}</th><th title={_('Trader loyalty level needed to get the quest')}>{_('Loyalty')}</th><th>{_('Maps')}</th><th>{_('Status')}</th>{#if squad.session}<th>{_('Squad')}</th>{/if}<th></th></tr>
       </thead>
       <tbody>
         {#each filtered as t (t.id)}
@@ -107,7 +115,6 @@
             <td class="muted">{t.trader.name}</td>
             <td class="muted">{loyalty(t) || '–'}</td>
             <td class="muted">{questMaps(t).map((m) => app.mapsByName.get(m)?.name ?? m).join(', ') || 'Any'}</td>
-            <td class="muted">{t.minPlayerLevel ?? ''}</td>
             <td>{#if STATUS_LABEL[st]}<span class="tag {STATUS_TAG[st]}">{_(STATUS_LABEL[st])}</span>{/if}</td>
             {#if squad.session}
               <td class="dots">
@@ -118,7 +125,7 @@
             {/if}
             <td class="actions">
               {#if st !== 'completed'}
-                <button class="track" data-tour="track" class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
+                <button class="track" data-tour={t.id === tourTrackId ? 'track' : undefined} class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
                   {app.trackedSet.has(t.id) ? _('Tracked') : _('Track')}
                 </button>
                 <button class="track done" onclick={() => app.setCompleted(t.id, true)}>{_('Complete')}</button>

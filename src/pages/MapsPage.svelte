@@ -1,18 +1,19 @@
 <script lang="ts">
+  import LayerIcon from '../lib/map/LayerIcon.svelte';
   import { t as _ } from '../lib/i18n/index.svelte';
   import { findMapConfig, loadLooseLoot, type LooseLoot } from '../lib/api/tarkovdev';
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import MapPicker from '../lib/components/MapPicker.svelte';
   import ExtractPanel from '../lib/components/ExtractPanel.svelte';
-  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, valuableLooseMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
+  import { MAP_LAYERS as LAYERS, mapMarkers, questHasMarkersOn, questMarkers, looseLootMarkers, type LayerId, type MarkerSpec } from '../lib/map/markers';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks } from '../lib/stores/bookmarks.svelte';
   import { loot } from '../lib/stores/loot.svelte';
   import { href, router } from '../lib/stores/router.svelte';
 
-  type QuestScope = 'tracked' | 'started' | 'available' | 'all';
+  type QuestScope = 'tracked' | 'started' | 'all';
 
   const mapName = $derived(router.route.parts[1]);
   // Hide duplicate variants (night factory etc.) from the picker; they share a map image.
@@ -29,7 +30,7 @@
     const show = router.route.query.show ?? localStorage.getItem(LAST_KEY) ?? '';
     return new Set<LayerId>(show.split(',').filter(Boolean) as LayerId[]);
   });
-  const scope = $derived<QuestScope>((router.route.query.quests as QuestScope) ?? 'available');
+  const scope = $derived<QuestScope>((['tracked', 'started', 'all'] as const).find((x) => x === router.route.query.quests) ?? 'started');
 
   function setQuery(patch: Record<string, string>) {
     const next = { show: [...visible].join(','), quests: scope, ...patch };
@@ -49,7 +50,6 @@
       const s = app.questStatus(t);
       if (s === 'completed' || s === 'other-faction') return false;
       if (scope === 'tracked' && !app.trackedSet.has(t.id)) return false;
-      if (scope === 'available' && s !== 'available') return false;
       if (scope === 'started' && s !== 'started') return false;
       return questHasMarkersOn(t, gameMap.id);
     });
@@ -68,7 +68,7 @@
   // Valuable loose loot: needs the items (prices) and loose-loot files, so
   // they load only once the layer is switched on.
   let loose = $state<LooseLoot | null>(null);
-  const wantLoose = $derived(visible.has('loot-loose'));
+  const wantLoose = $derived(visible.has('loot-loose') || visible.has('loot-weapon'));
   $effect(() => {
     void app.mode;
     loose = null;
@@ -80,13 +80,7 @@
   });
   const looseMarkers = $derived.by(() => {
     if (!wantLoose || !gameMap || !loose || !loot.data) return [];
-    return valuableLooseMarkers(loose[gameMap.id] ?? [], (id) => {
-      const it = loot.byId.get(id);
-      if (!it) return null;
-      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
-      const trader = Math.max(0, ...it.sellTo.map((o) => o.priceRUB));
-      return { value: Math.max(flea, trader), name: it.shortName || it.name };
-    });
+    return looseLootMarkers(loose[gameMap.id] ?? [], (id) => loot.looseInfo(id), { valuable: visible.has('loot-loose'), weapon: visible.has('loot-weapon') });
   });
   const markers = $derived([...baseMarkers, ...qMarkers, ...looseMarkers]);
   const counts = $derived.by(() => {
@@ -121,9 +115,14 @@
     'cont-stash',
     'cont-safe',
     'cont-weapon',
+    'cont-pc',
     'cont-tech',
     'cont-med',
     'cont-food',
+    'cont-bag',
+    'cont-furniture',
+    'cont-crate',
+    'cont-body',
   ]);
   const currentRoute = $derived(`#/${router.route.raw}`);
   const existing = $derived(bookmarks.list.find((b) => b.route === currentRoute));
@@ -156,7 +155,7 @@
 </script>
 
 {#if !gameMap}
-  <div class="scroll-page">
+  <div class="scroll-page art" style="--art: url(/maps/shoreline.jpg)">
     <h1>{_('Maps')}</h1>
     <MapPicker maps={pickable} href={(m) => href('maps', m.normalizedName)} />
   </div>
@@ -215,7 +214,7 @@
         {#if shownLayers.length}<h4>{_(g)}</h4>{/if}
         {#each shownLayers as l (l.id)}
           <button class="layer" class:off={!visible.has(l.id)} onclick={() => toggleLayer(l.id)}>
-            <span class="dot" style:background={l.color}></span>
+            <LayerIcon layer={l.id} color={l.color} />
             <span class="name">{_(l.label)}</span>
             <span class="muted">{counts[l.id] ?? 0}</span>
           </button>
@@ -224,7 +223,7 @@
 
       <h4>{_('Quests on this map')}</h4>
       <div class="row seg">
-        {#each ['tracked', 'started', 'available', 'all'] as const as s (s)}
+        {#each ['tracked', 'started', 'all'] as const as s (s)}
           <button class:on={scope === s} onclick={() => setQuery({ quests: s })}>{_(s)}</button>
         {/each}
       </div>
@@ -294,14 +293,8 @@
     color: var(--muted);
     text-decoration: line-through;
   }
-  .layer.off .dot {
+  .layer.off :global(.li) {
     opacity: 0.3;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: 1px solid #000;
   }
   .seg button {
     text-transform: capitalize;

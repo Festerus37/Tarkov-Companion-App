@@ -153,12 +153,21 @@ pub fn list_files(dir: &str, ext: &str, since_ms: u64) -> Result<Vec<FileEntry>,
                     continue;
                 }
                 let ok = path.extension().map(|x| x.to_string_lossy().to_ascii_lowercase() == ext).unwrap_or(false);
-                let ms = modified_ms(&meta);
-                if ok && ms >= since_ms {
+                if !ok {
+                    continue;
+                }
+                // While the game has a log open, Windows' folder listing reports
+                // it as 0 bytes with its creation time; only an open handle
+                // gives the real size and write time.
+                let (size, ms) = match fs::File::open(&path).and_then(|f| f.metadata()) {
+                    Ok(m) => (m.len().max(meta.len()), modified_ms(&m).max(modified_ms(&meta))),
+                    Err(_) => (meta.len(), modified_ms(&meta)),
+                };
+                if ms >= since_ms {
                     out.push(FileEntry {
                         path: path.to_string_lossy().into_owned(),
                         name: e.file_name().to_string_lossy().into_owned(),
-                        size: meta.len(),
+                        size,
                         modified_ms: ms,
                     });
                 }
@@ -208,7 +217,8 @@ pub fn delete_shots(paths: &[String]) -> u32 {
     for p in paths {
         let path = Path::new(p);
         let name = path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-        let is_shot = name.to_ascii_lowercase().ends_with(".png") && name.contains('[') && name.contains(", ") && name.contains('_');
+        let lower = name.to_ascii_lowercase();
+        let is_shot = (lower.ends_with(".png") || lower.ends_with(".jpg")) && name.contains('[') && name.contains(", ") && name.contains('_');
         if is_shot && fs::remove_file(path).is_ok() {
             n += 1;
         }

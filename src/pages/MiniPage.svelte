@@ -11,13 +11,30 @@
 
   let picked = $state<string>(readJson('mini:map', ''));
   const maps = $derived((app.data?.maps ?? []).filter((m) => !isHiddenMap(m.normalizedName) && !/^(night-|infected-)|-dark$/.test(m.normalizedName)).sort((a, b) => a.name.localeCompare(b.name)));
-  const mapName = $derived(eft.currentMap ?? picked);
+  // With the raid overlay up, the quest list follows the map shown in the overlay planner
+  // and hides itself when that map has none of your tracked quests.
+  let overlayOpen = $state(readJson('overlay:open', false));
+  let overlayMap = $state<string | null>(readJson('overlay:map', null));
+  const poll = setInterval(() => {
+    overlayOpen = readJson('overlay:open', false);
+    overlayMap = readJson('overlay:map', null);
+  }, 1000);
+  $effect(() => () => clearInterval(poll));
+  const mapName = $derived(overlayOpen && overlayMap ? overlayMap : (eft.currentMap ?? picked));
   const gameMap = $derived(mapName ? app.mapsByName.get(mapName) : undefined);
   const quests = $derived(
     (app.progress.tracked.map((id) => app.tasksById.get(id)).filter(Boolean) as Task[]).filter(
       (t) => app.questStatus(t) !== 'completed' && (!gameMap || questRelevantOn(t, gameMap)),
     ),
   );
+  $effect(() => {
+    if (!inTauri || !overlayOpen) return;
+    const show = quests.length > 0;
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      const w = getCurrentWindow();
+      void (show ? w.show() : w.hide());
+    });
+  });
   function pick(v: string) {
     picked = v;
     writeJson('mini:map', v);

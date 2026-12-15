@@ -1,7 +1,7 @@
 name: Build Windows installer
 
-# Builds the NSIS installer on GitHub's Windows runners, so nobody needs
-# Rust or the Visual Studio build tools locally. Download the .exe from the
+# Test build for pull requests (releases: release.yml). Builds the NSIS
+# installer on GitHub's Windows runners, so nobody needs Rust or the Visual Studio build tools locally. Download the .exe from the
 # run's "Artifacts" section.
 #
 # A tarkov.dev data snapshot is bundled so the app works on first launch even
@@ -10,8 +10,6 @@ name: Build Windows installer
 # cache fresh (and alive: GitHub drops caches unused for 7 days).
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
   pull_request:
   schedule:
     - cron: '0 4 * * *'
@@ -58,7 +56,8 @@ jobs:
 
       - run: npm ci
       - run: npm run check
-      - run: npx tauri build
+      # Test builds aren't releases: no update signature (the key is only used by release.yml).
+      - run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - uses: actions/upload-artifact@v4
         with:

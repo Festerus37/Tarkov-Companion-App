@@ -36,6 +36,8 @@ export interface ExitOption {
   id: string;
   name: string;
   pos: Pos;
+  /** Co-op extract: never picked automatically. */
+  coop?: boolean;
 }
 
 export interface RouteStop {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LayerIcon from '../lib/map/LayerIcon.svelte';
   import { t as _ } from '../lib/i18n/index.svelte';
   // Raid Planner: tracked quests on one map -> rough route spawn -> objectives -> exfil.
   // Everything lives in the side panel; the route redraws as soon as anything changes.
@@ -7,7 +8,7 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import LocationSelect from '../lib/components/LocationSelect.svelte';
-  import { LAYERS, mapMarkers, pinMarkers, valuableLooseMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
+  import { LAYERS, mapMarkers, pinMarkers, looseLootMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
   import { clusterStops, dist, planRoute } from '../lib/planner/route';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
@@ -17,7 +18,18 @@
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
-  import { openMiniWindow } from '../lib/mini';
+  import { isOverlayWindow } from '../lib/overlay';
+  import { eft } from '../lib/stores/eft.svelte';
+  // In the raid overlay (hotkey window) the panel is compact and has no bookmark button.
+  const inOverlay = isOverlayWindow();
+  // The main planner publishes what it shows (map + options) so the overlay can mirror it
+  // outside a raid; the overlay publishes its map for the quest window.
+  $effect(() => {
+    void router.route;
+    if (router.route.parts[0] !== 'planner') return;
+    if (inOverlay) writeJson('overlay:map', router.route.parts[1] ?? null);
+    else writeJson('planner:mainHash', location.hash);
+  });
   import { pinsOn, posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
   import SquadLegend from '../lib/components/SquadLegend.svelte';
   import { loot } from '../lib/stores/loot.svelte';
@@ -138,6 +150,29 @@
   // Individual PMC spawn points merged into named areas (see planner/spawns.ts).
   const spawns = $derived(gameMap ? spawnAreasFor(gameMap, config?.labels, baseMarkers) : []);
   const spawn = $derived(spawns.find((s) => s.id === spawnId) ?? null);
+  // A ping at the start of a raid picks the spawn: if my fresh ping (< 2 min old) is
+  // within 80 m of a PMC spawn area on this map, the route starts there (also replacing
+  // a spawn left over from an earlier raid). Each ping is used once per window.
+  $effect(() => {
+    const pin = eft.myPin;
+    if (!pin || !gameMap || pin.map !== gameMap.normalizedName) return;
+    if (Date.now() - pin.at > 120_000) return;
+    const key = `planner:spawnPin:${inOverlay ? 'overlay' : 'main'}`;
+    if (readJson<number>(key, 0) === pin.at) return;
+    writeJson(key, pin.at);
+    if (prevMap) {
+      // arrived through a transit: start right where I pinged, if I haven't said yet
+      if (!arrivalPos) setQuery({ from: `${Math.round(pin.pos.x)},${Math.round(pin.pos.y)},${Math.round(pin.pos.z)}`, spawn: null });
+      return;
+    }
+    let best: { id: string; d: number } | null = null;
+    for (const a of spawns)
+      for (const p of a.points) {
+        const d = Math.hypot(p.x - pin.pos.x, p.z - pin.pos.z);
+        if (!best || d < best.d) best = { id: a.id, d };
+      }
+    if (best && best.d < 80 && best.id !== spawnId) setQuery({ spawn: best.id });
+  });
   const exits = $derived(gameMap ? pmcExits(gameMap) : []);
 
   // A quest that says "survive and extract through X" decides the exfil in Auto mode.
@@ -150,12 +185,20 @@
   });
   const forcedExitId = $derived(exitChoice !== 'auto' ? exitChoice : (requiredExit?.exit.id ?? null));
 
-  const startPos = $derived(arrival?.pos ?? (prevMap ? null : (spawn?.pos ?? null)));
+  // After a transit the arrival point isn't fixed (Tomas): the leg waits until the player
+  // says where they are: a ping (?from=x,y,z), a spawn area, or "next to the transit".
+  const fromPos = $derived.by(() => {
+    const v = (q.from ?? '').split(',').map(Number);
+    return v.length === 3 && v.every(Number.isFinite) ? { x: v[0], y: v[1], z: v[2] } : null;
+  });
+  const arrivalPos = $derived(fromPos ?? (q.spawn === 'transit' ? (arrival?.pos ?? null) : (spawn?.pos ?? null)));
+  const waitingArrival = $derived(!!prevMap && !arrivalPos);
+  const startPos = $derived(prevMap ? arrivalPos : (spawn?.pos ?? null));
   const plan = $derived(
-    input
+    input && !waitingArrival
       ? departure
         ? planRoute(input.groups, startPos, [transitExit(departure)], departure.markerId)
-        : planRoute(input.groups, startPos, exits, forcedExitId)
+        : planRoute(input.groups, startPos, forcedExitId ? exits : exits.filter((e) => !e.coop), forcedExitId)
       : null,
   );
   const clusters = $derived(plan ? clusterStops(plan.stops) : []);
@@ -196,9 +239,15 @@
     'cont-stash',
     'cont-safe',
     'cont-weapon',
+    'loot-weapon',
+    'cont-pc',
     'cont-tech',
     'cont-med',
     'cont-food',
+    'cont-bag',
+    'cont-furniture',
+    'cont-crate',
+    'cont-body',
     'container',
     'switch',
     'stationary',
@@ -214,23 +263,18 @@
   }
   let layersOpen = $state(false);
   $effect(() => {
-    if (extra.has('loot-loose')) loot.ensure();
+    if (extra.has('loot-loose') || extra.has('loot-weapon')) loot.ensure();
   });
   const valuableMarkers = $derived.by(() => {
-    if (!extra.has('loot-loose') || !gameMap || !looseLoot || !loot.data) return [];
-    return valuableLooseMarkers(looseLoot[gameMap.id] ?? [], (id) => {
-      const it = loot.byId.get(id);
-      if (!it) return null;
-      const flea = it.noFlea ? 0 : (it.avg24h ?? it.lastLow ?? 0);
-      return { value: Math.max(flea, 0, ...it.sellTo.map((o) => o.priceRUB)), name: it.shortName || it.name };
-    });
+    if (!(extra.has('loot-loose') || extra.has('loot-weapon')) || !gameMap || !looseLoot || !loot.data) return [];
+    return looseLootMarkers(looseLoot[gameMap.id] ?? [], (id) => loot.looseInfo(id), { valuable: extra.has('loot-loose'), weapon: extra.has('loot-weapon') });
   });
 
   let looseLoot = $state<LooseLoot | null>(null);
   let looseState = $state<'idle' | 'loading' | 'error'>('idle');
   let looseError = $state('');
   $effect(() => {
-    if (!(showCart || extra.has('loot-loose')) || looseLoot || looseState !== 'idle') return;
+    if (!(showCart || extra.has('loot-loose') || extra.has('loot-weapon')) || looseLoot || looseState !== 'idle') return;
     looseState = 'loading';
     loadLooseLoot(app.mode)
       .then((l) => {
@@ -338,6 +382,8 @@
   });
   function openExtract(id: string | null | undefined) {
     if (!id || !gameMap) return;
+    // second click on Info closes it again
+    if (infoMarker?.id === `ex:${id}`) return void (infoMarker = null);
     infoMarker = mapMarkers(gameMap).find((m) => m.id === `ex:${id}`) ?? null;
   }
   function onMarkerClick(m: MarkerSpec) {
@@ -429,8 +475,7 @@
         <select value={gameMap.normalizedName} onchange={(e) => router.go(href('planner', e.currentTarget.value))}>
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
-        <button title={existing ? _('Remove bookmark') : _('Bookmark this plan')} onclick={bookmark}>{existing ? '★' : '☆'}</button>
-        <button title={_('Mini window (always on top)')} onclick={() => void openMiniWindow()}>⧉</button>
+        {#if !inOverlay}<button title={existing ? _('Remove bookmark') : _('Bookmark this plan')} onclick={bookmark}>{existing ? '★' : '☆'}</button>{/if}
       </div>
 
       <div class="chainbox">
@@ -492,7 +537,14 @@
 
       {#if prevMap}
         <h4>{_('2. Arrive')}</h4>
-        <p class="small">{_('Through the transit from')} <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a>{#if !arrival} <span class="muted">{_('(its position isn\'t known, so the route starts at the first objective)')}</span>{/if}</p>
+        <p class="small">{_('Through the transit from')} <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a></p>
+        <select value={fromPos ? 'ping' : (q.spawn ?? '')} onchange={(e) => setQuery({ spawn: e.currentTarget.value === 'ping' ? null : e.currentTarget.value || null, from: e.currentTarget.value === 'ping' ? (q.from ?? null) : null })}>
+          <option value="">{_('Where did you arrive? (screenshot or pick)')}</option>
+          {#if fromPos}<option value="ping">{_('Where I pinged')}</option>{/if}
+          {#if arrival}<option value="transit">{_('Next to the transit back to')} {prevMap.name}</option>{/if}
+          {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+        </select>
+        {#if waitingArrival}<p class="warn small">{_('Take a screenshot in game or pick a spot: the route starts there.')}</p>{/if}
       {:else}
       <h4>{_('2. Spawn')}</h4>
       <select value={spawnId ?? ''} onchange={(e) => setQuery({ spawn: e.currentTarget.value || null })}>
@@ -535,8 +587,8 @@
         <button class="mini layers-btn" onclick={() => (layersOpen = !layersOpen)}>{layersOpen ? '▾' : '▸'} {_('More map layers')}{extra.size ? ` (${extra.size})` : ''}</button>
         {#if layersOpen}
           <div class="layers">
-            {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
-              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><i style="background:{l.color}"></i>{_(l.label)}</label>
+            {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || l.id === 'loot-weapon' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
+              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><LayerIcon layer={l.id} color={l.color} />{_(l.label)}</label>
             {/each}
           </div>
         {/if}
@@ -701,13 +753,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 0 8px;
     margin-top: 4px;
-  }
-  .layers i {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    display: inline-block;
-    flex: none;
   }
   .small {
     font-size: 0.8rem;
@@ -887,5 +932,8 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
+  }
+  .warn {
+    color: var(--warn);
   }
 </style>

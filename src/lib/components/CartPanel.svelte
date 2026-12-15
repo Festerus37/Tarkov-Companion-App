@@ -3,16 +3,17 @@
   // Cart: items collected from quests (and later hideout) to bring or find.
   import { cart } from '../stores/bookmarks.svelte';
   import { squad } from '../stores/squad.svelte';
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, allMates = false }: { onclose: () => void; allMates?: boolean } = $props();
   // Squadmates' carts, shown under yours while the shared cart is on.
   const withItems = $derived(squad.session ? squad.others.filter((m) => m.data?.cart?.length) : []);
-  const mates = $derived(squad.shareCart ? withItems : []);
+  // the raid overlay's cart window always shows the squad's carts
+  const mates = $derived(allMates || squad.shareCart ? withItems : []);
 </script>
 
 <aside>
   <div class="head">
     <h3>{_('Cart')}</h3>
-    {#if withItems.length}
+    {#if withItems.length && !allMates}
       <label class="share"><input type="checkbox" checked={squad.shareCart} onchange={(e) => squad.setShareCart(e.currentTarget.checked)} /> {_('Shared cart')}</label>
     {/if}
     <button onclick={onclose}>{_('Close')}</button>

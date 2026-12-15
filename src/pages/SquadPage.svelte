@@ -68,7 +68,7 @@
   });
 </script>
 
-<div class="scroll-page squad">
+<div class="scroll-page squad art" class:wide={!!squad.session} style="--art: url(/maps/woods.jpg)">
   {#if !squad.session}
     <h1>{_('Squad')}</h1>
     <div class="cards">
@@ -161,6 +161,13 @@
   .squad {
     max-width: 880px;
   }
+  .squad.wide {
+    max-width: none;
+  }
+  .squad.wide h1 {
+    font-size: clamp(2.4rem, 3vw, 3.6rem);
+    margin-bottom: 8px;
+  }
   h1 {
     margin: 0 0 14px;
     letter-spacing: 0.06em;
@@ -246,16 +253,25 @@
     color: var(--bad);
     border-color: #6a2b2a;
   }
+  /* Compact roster under the line-up: one short line per slot. */
+  /* One row under each card, exactly as wide as the card (same sizing as Lineup.svelte). */
   .members {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    column-gap: 12px;
+    --h: clamp(380px, calc(100vh - 270px), 880px);
   }
   .member {
+    width: min(calc(var(--h) * 0.56), calc((100cqw - 48px) / 5));
+    min-width: 0;
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 10px 14px;
+    gap: 4px 8px;
+    padding: 5px 8px;
+    font-size: 0.88rem;
     background: var(--panel);
     border: 1px solid var(--line);
     border-left: 4px solid var(--c);
@@ -271,14 +287,15 @@
     background: var(--panel-2);
   }
   .swatch {
-    width: 18px;
-    height: 18px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     background: var(--c);
     flex: none;
   }
   .who {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -286,6 +303,7 @@
   }
   .who .small {
     flex-basis: 100%;
+    font-size: 0.75rem;
   }
   .member.empty .muted {
     flex: 1;

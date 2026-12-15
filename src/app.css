@@ -126,3 +126,41 @@ h3 {
   background: #33352f;
   border-radius: 5px;
 }
+
+/* Page background art (Squad, Maps, Hideout): one of Tomas's raid screens, dimmed
+   further than the home page so it stays behind the content. Set --art per page. */
+.art {
+  position: relative;
+}
+.art::before {
+  content: '';
+  position: fixed;
+  inset: var(--header-h) 0 0 0;
+  /* --art may list several pictures: the first that loads covers the ones after it */
+  background-image:
+    radial-gradient(ellipse at 70% 15%, rgba(14, 15, 16, 0.55) 0%, rgba(14, 15, 16, 0.86) 65%, rgba(14, 15, 16, 0.95) 100%),
+    var(--art);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: saturate(0.8);
+  pointer-events: none;
+}
+.art > * {
+  position: relative;
+}
+
+/* Raid overlay window: map first, compact side panel (or none). */
+.overlay-win .split {
+  grid-template-columns: 1fr 230px;
+}
+.overlay-win.overlay-nopanel .split {
+  grid-template-columns: 1fr 0;
+}
+.overlay-win.overlay-nopanel .split > .side {
+  display: none;
+}
+.overlay-win .split > .side {
+  padding: 8px;
+  font-size: 0.8rem;
+}

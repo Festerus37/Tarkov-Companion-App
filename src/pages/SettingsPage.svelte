@@ -8,6 +8,27 @@
   import { i18n, type Lang } from '../lib/i18n/index.svelte';
   import { app } from '../lib/stores/app.svelte';
   import { tour } from '../lib/tour/tourState.svelte';
+  import { updater } from '../lib/stores/updater.svelte';
+  import { accelFromEvent, accelLabel, hotkeyState, setOverlayHotkey, toggleOverlay } from '../lib/overlay';
+
+  // Raid overlay hotkey: click the box, press the key (Esc cancels).
+  let capturing = $state(false);
+  let keyErr = $state(hotkeyState.error);
+  async function onKey(e: KeyboardEvent) {
+    if (!capturing) return;
+    e.preventDefault();
+    if (e.key === 'Escape') return void (capturing = false);
+    const a = accelFromEvent(e);
+    if (!a) return;
+    capturing = false;
+    keyErr = (await setOverlayHotkey(a)) ?? '';
+    if (!keyErr) settings.set('overlayKey', a);
+  }
+  async function clearKey() {
+    await setOverlayHotkey('');
+    settings.set('overlayKey', '');
+    keyErr = '';
+  }
   function setLang(l: Lang) {
     if (l === i18n.lang) return;
     i18n.set(l);
@@ -36,6 +57,23 @@
 
 <div class="scroll-page settings">
   <h1>{_('Settings')}</h1>
+
+  {#if inTauri}
+    <section>
+      <h2>{_('Version')} {updater.current}</h2>
+      <div class="langs">
+        {#if updater.phase === 'ready'}
+          <button class="primary" onclick={() => updater.install()}>{_('Update to')} {updater.version}</button>
+        {:else if updater.phase === 'installing'}
+          <span>{_('Updating to')} {updater.version}…</span>
+        {:else}
+          <button disabled={updater.phase === 'checking'} onclick={() => updater.check()}>{_('Check for updates')}</button>
+          {#if updater.phase === 'none'}<span class="muted">{_('Up to date')}</span>{/if}
+          {#if updater.phase === 'error'}<span class="bad">{updater.error}</span>{/if}
+        {/if}
+      </div>
+    </section>
+  {/if}
 
   <section>
     <h2>{_('Language')}</h2>
@@ -88,6 +126,7 @@
   <section>
     <h2>{_('Position pins')} <span class="pill {eft.shotStatus}">{_(STATUS[eft.shotStatus])}</span></h2>
     <label><input type="checkbox" checked={settings.s.screenshotPins} onchange={() => toggle('screenshotPins', true)} /> {_('Screenshot in raid = "you are here" pin on the planner, shared with the squad')}</label>
+    <label><input type="checkbox" checked={settings.s.pingOpensPlanner} onchange={() => toggle('pingOpensPlanner')} /> {_('Open the Raid Planner on that map when I ping')}</label>
     <label><input type="checkbox" checked={settings.s.deletePinShots} onchange={() => toggle('deletePinShots')} /> {_('Delete ping screenshots after use')}</label>
     <div class="folder">
       <ConfirmButton
@@ -97,6 +136,19 @@
       />
       {#if deleted !== null}<span class="muted small">{_('Deleted')} {deleted}.</span>{/if}
     </div>
+  </section>
+
+  <section>
+    <h2>{_('Raid overlay')}</h2>
+    <p class="muted small">{_('One key shows the Raid Planner of the current raid in the top-left corner, the same key hides it. Works over the game in Borderless or Windowed mode, not in exclusive Fullscreen. Pick a key the game doesn\'t use: the game won\'t receive it.')}</p>
+    <div class="folder">
+      <button class="keybox" class:on={capturing} onclick={() => ((capturing = true), (keyErr = ''))} onkeydown={onKey} onblur={() => (capturing = false)}>
+        {capturing ? _('Press a key…') : settings.s.overlayKey ? accelLabel(settings.s.overlayKey) : _('Not set')}
+      </button>
+      {#if settings.s.overlayKey}<button class="link" onclick={clearKey}>{_('Remove')}</button>{/if}
+      <button onclick={() => toggleOverlay()} disabled={!inTauri}>{_('Show / hide now')}</button>
+    </div>
+    {#if keyErr}<p class="bad small">{_('Windows refused that key (another app may use it):')} {keyErr}</p>{/if}
   </section>
 </div>
 
@@ -205,5 +257,17 @@
   }
   .small {
     font-size: 0.8rem;
+  }
+  .bad {
+    color: var(--bad);
+  }
+  .keybox {
+    min-width: 140px;
+    font-family: ui-monospace, monospace;
+    letter-spacing: 0.05em;
+  }
+  .keybox.on {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 </style>

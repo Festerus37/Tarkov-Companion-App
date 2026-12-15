@@ -7,7 +7,7 @@ import type { GameMode, Pos } from '../api/types';
 import { app } from './app.svelte';
 import { settings } from './settings.svelte';
 import { readJson, writeJson } from './persist';
-import { NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
+import { MAP_ALIASES, NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
 import { deleteShots, eftPaths, inTauri, listFiles, pathExists, readLog, type EftPaths } from '../eft/native';
 
 export interface Pin {
@@ -69,7 +69,8 @@ class EftStore {
   lastRead = $state<number | null>(null);
   /** Map of the raid you're in (normalizedName), from the logs. */
   currentMap = $state<string | null>(readJson('eft:currentMap', null));
-  myPin = $state<Pin | null>(null);
+  /** Last ping; stays (also across restarts) until the next one. */
+  myPin = $state<Pin | null>(readJson<Pin | null>('eft:myPin', null));
   /** Screenshots that became pins (only these are ever deleted). */
   pinShots = $state<string[]>(readJson('eft:pinShots', []));
 
@@ -124,21 +125,47 @@ class EftStore {
   }
 
   // Kept in localStorage so the mini window knows the raid's map too.
+  #raidJump: ReturnType<typeof setTimeout> | undefined;
+  #nextLeg(map: string) {
+    const m = /^#\/planner\/([^?]+)\?(.*)$/.exec(location.hash);
+    if (!m) return;
+    const qs = new URLSearchParams(m[2]);
+    const chain = (qs.get('chain') ?? '').split(',');
+    const i = chain.indexOf(m[1]);
+    if (i < 0 || chain[i + 1] !== map) return;
+    const keep = new URLSearchParams();
+    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (qs.get(k)) keep.set(k, qs.get(k)!);
+    location.hash = `#/planner/${map}?${keep.toString()}`;
+  }
   #setMap(m: string | null) {
     this.currentMap = m;
     writeJson('eft:currentMap', m);
   }
 
   constructor() {
+    // Other windows (raid overlay, quest list) follow the map and my latest ping that the
+    // main window writes. Storage events alone aren't enough: a hidden window can miss
+    // them, so also re-read every 1.5 s (no-op in the main window, values already match).
+    const sync = () => {
+      const map = readJson<string | null>('eft:currentMap', null);
+      if (map !== this.currentMap) this.currentMap = map;
+      const pin = readJson<Pin | null>('eft:myPin', null);
+      if ((pin?.at ?? 0) !== (this.myPin?.at ?? 0)) this.myPin = pin;
+    };
     addEventListener('storage', (e) => {
-      if (e.key === 'eft:currentMap') this.currentMap = e.newValue ? JSON.parse(e.newValue) : null;
+      if (e.key === 'eft:currentMap' || e.key === 'eft:myPin') sync();
     });
+    setInterval(sync, 1500);
   }
 
   mapFromNameId(nameId: string): string | null {
-    const lower = nameId.toLowerCase();
-    const m = app.data?.maps.find((x) => x.nameId?.toLowerCase() === lower);
-    return m?.normalizedName ?? NAME_ID[lower] ?? null;
+    const lower = nameId.toLowerCase().trim();
+    const flat = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // Game id ("bigmap") from PVP logs, or the map's name ("Woods") from PVE transit lines.
+    const m =
+      app.data?.maps.find((x) => x.nameId?.toLowerCase() === lower) ??
+      app.data?.maps.find((x) => flat(x.name) === flat(lower) || flat(x.normalizedName) === flat(lower));
+    return m?.normalizedName ?? NAME_ID[lower] ?? NAME_ID[flat(lower)] ?? MAP_ALIASES[flat(lower)] ?? null;
   }
 
   async readLogs(initial: boolean) {
@@ -195,7 +222,23 @@ class EftStore {
         st.mode = ev.mode;
         if (ev.mode !== 'other') lastModeEvent = { ts: ev.ts, mode: ev.mode };
       } else if (ev.kind === 'raid') {
-        this.#setMap(this.mapFromNameId(ev.mapNameId));
+        const map = this.mapFromNameId(ev.mapNameId);
+        this.#setMap(map);
+        if (ev.transit) {
+          // Arrived through a transit: the main planner stays where it was (Tomas), unless
+          // it's planning a multi-map chain and this is the chain's next map: then that leg
+          // is done and the planner moves on, waiting for where I arrived.
+          clearTimeout(this.#raidJump);
+          if (map && !initial && Date.now() - tsMs(ev.ts) < 5 * 60_000) this.#nextLeg(map);
+        } else if (map && !initial && Date.now() - tsMs(ev.ts) < 5 * 60_000) {
+          // New raid: once it's clear it isn't a transit (the transit line follows
+          // the scene load), move the main planner there, if it's on the Planner.
+          clearTimeout(this.#raidJump);
+          this.#raidJump = setTimeout(() => {
+            const m = this.currentMap;
+            if (m && settings.s.pingOpensPlanner && location.hash.startsWith('#/planner') && !location.hash.startsWith(`#/planner/${m}`)) location.hash = `#/planner/${m}`;
+          }, 45_000);
+        }
       } else if (ev.kind === 'raid-end') {
         this.#setMap(null);
       } else if (ev.kind === 'task') {
@@ -264,7 +307,7 @@ class EftStore {
     try {
       this.shotsExist = await pathExists(this.screenshotsPath);
       if (!this.shotsExist) return;
-      const files = await listFiles(this.screenshotsPath, 'png', this.#shotsSince);
+      const files = [...(await listFiles(this.screenshotsPath, 'png', this.#shotsSince)), ...(await listFiles(this.screenshotsPath, 'jpg', this.#shotsSince))];
       for (const f of files.sort((a, b) => a.modified_ms - b.modified_ms)) {
         if (this.#seenShots.has(f.name)) continue;
         this.#seenShots.add(f.name);
@@ -278,6 +321,10 @@ class EftStore {
           ahead: { x: p.x + Math.sin(rad) * 5, y: p.y, z: p.z + Math.cos(rad) * 5 },
           at: Date.now(),
         };
+        writeJson('eft:myPin', this.myPin);
+        // Jump to the Planner on this map (PMC or Scav raid alike), keeping its
+        // options if it's already open there.
+        if (settings.s.pingOpensPlanner && !location.hash.startsWith(`#/planner/${this.currentMap}`)) location.hash = `#/planner/${this.currentMap}`;
         if (settings.s.deletePinShots) {
           // Give the game a moment to finish writing the file.
           setTimeout(() => void deleteShots([f.path]).catch(() => {}), 10_000);

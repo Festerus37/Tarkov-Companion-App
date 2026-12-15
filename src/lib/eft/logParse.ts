@@ -5,7 +5,7 @@
 export type LogEvent =
   | { ts: string; kind: 'mode'; mode: 'pve' | 'regular' | 'other' }
   | { ts: string; kind: 'task'; taskId: string; status: 'started' | 'failed' | 'finished' }
-  | { ts: string; kind: 'raid'; mapNameId: string }
+  | { ts: string; kind: 'raid'; mapNameId: string; transit?: boolean }
   | { ts: string; kind: 'raid-end' };
 
 const HEADER = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}\.\d{3})(?: [+-]\d{2}:\d{2})?\|(.*)$/;
@@ -45,7 +45,7 @@ function eventFor(ts: string, message: string, json: string | null): LogEvent | 
   // transit the chain grows ("Woods -> Customs ->") and the last one is current.
   if (message.includes('[Transit]') && message.includes('Locations:')) {
     const chain = (/Locations:(.*)$/.exec(message)?.[1] ?? '').split('->').map((x) => x.trim()).filter(Boolean);
-    if (chain.length) return { ts, kind: 'raid', mapNameId: chain[chain.length - 1] };
+    if (chain.length) return { ts, kind: 'raid', mapNameId: chain[chain.length - 1], transit: chain.length > 1 };
   }
   if (message.includes('Got notification | UserMatchOver')) return { ts, kind: 'raid-end' };
   return null;

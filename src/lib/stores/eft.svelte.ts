@@ -125,6 +125,7 @@ class EftStore {
   }
 
   // Kept in localStorage so the mini window knows the raid's map too.
+  #raidJump: ReturnType<typeof setTimeout> | undefined;
   #setMap(m: string | null) {
     this.currentMap = m;
     writeJson('eft:currentMap', m);
@@ -210,7 +211,20 @@ class EftStore {
         st.mode = ev.mode;
         if (ev.mode !== 'other') lastModeEvent = { ts: ev.ts, mode: ev.mode };
       } else if (ev.kind === 'raid') {
-        this.#setMap(this.mapFromNameId(ev.mapNameId));
+        const map = this.mapFromNameId(ev.mapNameId);
+        this.#setMap(map);
+        if (ev.transit) {
+          // arrived through a transit: the main planner stays where it was (Tomas)
+          clearTimeout(this.#raidJump);
+        } else if (map && !initial && Date.now() - tsMs(ev.ts) < 5 * 60_000) {
+          // New raid: once it's clear it isn't a transit (the transit line follows
+          // the scene load), move the main planner there, if it's on the Planner.
+          clearTimeout(this.#raidJump);
+          this.#raidJump = setTimeout(() => {
+            const m = this.currentMap;
+            if (m && settings.s.pingOpensPlanner && location.hash.startsWith('#/planner') && !location.hash.startsWith(`#/planner/${m}`)) location.hash = `#/planner/${m}`;
+          }, 45_000);
+        }
       } else if (ev.kind === 'raid-end') {
         this.#setMap(null);
       } else if (ev.kind === 'task') {

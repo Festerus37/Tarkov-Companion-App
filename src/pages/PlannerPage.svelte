@@ -19,6 +19,7 @@
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import { isOverlayWindow } from '../lib/overlay';
+  import { eft } from '../lib/stores/eft.svelte';
   // In the raid overlay (hotkey window) the panel is compact and has no bookmark button.
   const inOverlay = isOverlayWindow();
   // The main planner publishes what it shows (map + options) so the overlay can mirror it
@@ -149,6 +150,24 @@
   // Individual PMC spawn points merged into named areas (see planner/spawns.ts).
   const spawns = $derived(gameMap ? spawnAreasFor(gameMap, config?.labels, baseMarkers) : []);
   const spawn = $derived(spawns.find((s) => s.id === spawnId) ?? null);
+  // A ping at the start of a raid picks the spawn: if my fresh ping (< 2 min old) is
+  // within 80 m of a PMC spawn area on this map, the route starts there (also replacing
+  // a spawn left over from an earlier raid). Each ping is used once per window.
+  $effect(() => {
+    const pin = eft.myPin;
+    if (!pin || !gameMap || pin.map !== gameMap.normalizedName || legIndex > 0) return;
+    if (Date.now() - pin.at > 120_000) return;
+    const key = `planner:spawnPin:${inOverlay ? 'overlay' : 'main'}`;
+    if (readJson<number>(key, 0) === pin.at) return;
+    writeJson(key, pin.at);
+    let best: { id: string; d: number } | null = null;
+    for (const a of spawns)
+      for (const p of a.points) {
+        const d = Math.hypot(p.x - pin.pos.x, p.z - pin.pos.z);
+        if (!best || d < best.d) best = { id: a.id, d };
+      }
+    if (best && best.d < 80 && best.id !== spawnId) setQuery({ spawn: best.id });
+  });
   const exits = $derived(gameMap ? pmcExits(gameMap) : []);
 
   // A quest that says "survive and extract through X" decides the exfil in Auto mode.

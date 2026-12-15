@@ -66,7 +66,7 @@ export async function rememberGeometry() {
 function wanted(): string[] {
   const progress = readJson<{ tracked?: string[] }>(`progress:${readJson('mode', 'pve')}`, {});
   const mine = readJson<unknown[]>('cart', []).length > 0;
-  const mates = squad.shareCart && squad.others.some((m) => m.data?.cart?.length);
+  const mates = squad.others.some((m) => m.data?.cart?.length);
   return [OVERLAY, ...(progress.tracked?.length ? [MINI] : []), ...(mine || mates ? [CART_WIN] : [])];
 }
 

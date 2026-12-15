@@ -2,7 +2,7 @@
   // Greys out the whole app except one element; the card next to it explains
   // what it is. Click steps continue when that element is clicked.
   import { t as _ } from '../i18n/index.svelte';
-  import { STEPS, tour } from './tourState.svelte';
+  import { STEPS, targetOf, tour } from './tourState.svelte';
 
   let rect = $state<{ x: number; y: number; w: number; h: number } | null>(null);
   let vw = $state(innerWidth);
@@ -13,7 +13,8 @@
     if (!step) return;
     let raf = 0;
     const tick = () => {
-      const el = step.target ? document.querySelector(step.target) : null;
+      const sel = targetOf(step);
+      const el = sel ? document.querySelector(sel) : null;
       if (el) {
         const r = el.getBoundingClientRect();
         rect = r.width || r.height ? { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 } : null;
@@ -25,7 +26,7 @@
     tick();
     const onClick = (e: MouseEvent) => {
       if (step.advance !== 'click') return;
-      const el = document.querySelector(step.target);
+      const el = document.querySelector(targetOf(step));
       if (el && e.target instanceof Node && el.contains(e.target)) setTimeout(() => tour.next(), 60);
     };
     document.addEventListener('click', onClick, true);
@@ -62,7 +63,7 @@
     <div class="card" class:wide={!!s.image} style="left:{card.left}px;top:{card.top}px;width:{cardW}px">
       <div class="stepno">{tour.step + 1} / {STEPS.length}</div>
       <h3>{_(s.title)}</h3>
-      <p>{_(s.text)}</p>
+      <p>{_(s.text, s.vars?.())}</p>
       {#if s.image}
         <div class="pic">
           <img src={s.image.src} alt="" />

@@ -203,7 +203,7 @@ export const SK: Record<string, string> = {
   "Map image failed to load:": "Obrázok mapy sa nepodarilo načítať:",
   "Map:": "Mapa:",
   "Maps": "Mapy",
-  "Maps with tracked quests are marked. Click Customs.": "Mapy so sledovanými questami sú označené. Klikni na Customs.",
+  "Maps with tracked quests are marked. Click {map}.": "Mapy so sledovanými questami sú označené. Klikni na {map}.",
   "Mark as not completed": "Označiť ako nesplnené",
   "Mark objective done (removes it from the route)": "Označiť úlohu ako hotovú (zmizne z trasy)",
   "Maximize": "Maximalizovať",

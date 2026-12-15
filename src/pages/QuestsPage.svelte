@@ -64,6 +64,8 @@
     locked: 'warn',
     'other-faction': 'bad',
   };
+  // Tutorial: highlight Track on the first listed quest that happens on a map, so the planner has something to show.
+  const tourTrackId = $derived(filtered.find((t) => questMaps(t).length > 0)?.id);
 </script>
 
 {#if task}
@@ -123,7 +125,7 @@
             {/if}
             <td class="actions">
               {#if st !== 'completed'}
-                <button class="track" data-tour="track" class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
+                <button class="track" data-tour={t.id === tourTrackId ? 'track' : undefined} class:on={app.trackedSet.has(t.id)} onclick={() => app.toggleTracked(t.id)}>
                   {app.trackedSet.has(t.id) ? _('Tracked') : _('Track')}
                 </button>
                 <button class="track done" onclick={() => app.setCompleted(t.id, true)}>{_('Complete')}</button>

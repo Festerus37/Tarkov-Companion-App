@@ -1,9 +1,20 @@
 // First-launch tutorial: one highlighted spot at a time, everything else greyed.
 import { writeJson } from '../stores/persist';
+import { app, questMaps } from '../stores/app.svelte';
+
+/** The map of the quest tracked in the tutorial (whatever quest the list showed first). */
+function tourMap(): string {
+  const t = app.tasksById.get(app.progress.tracked.at(-1) ?? '');
+  const maps = t ? questMaps(t) : [];
+  return maps.find((m) => document.querySelector(`[data-tour="loc-${m}"]`)) ?? maps[0] ?? 'customs';
+}
+export const targetOf = (s: TourStep) => (typeof s.target === 'function' ? s.target() : s.target);
 
 export interface TourStep {
-  /** CSS selector of the element to highlight. */
-  target: string;
+  /** CSS selector of the element to highlight (a function when it depends on what the player did). */
+  target: string | (() => string);
+  /** Values for {placeholders} in the text. */
+  vars?: () => Record<string, string>;
   title: string;
   text: string;
   /** 'click': the user clicks the highlighted element to continue. */
@@ -19,7 +30,13 @@ export const STEPS: TourStep[] = [
   { target: '[data-tour="tab-quests"]', title: 'Quests', text: 'Every quest for your faction and level, with objectives, needed items and guides. Click Quests.', advance: 'click', route: '#/' },
   { target: '[data-tour="track"]', title: 'Track a quest', text: 'Track the quests you are doing now. Tracked quests are what the Raid Planner routes you through. Click Track.', advance: 'click' },
   { target: '[data-tour="tab-planner"]', title: 'Raid Planner', text: 'Plans a raid through your tracked quests. Click Raid Planner.', advance: 'click' },
-  { target: '[data-tour="loc-customs"]', title: 'Pick a map', text: 'Maps with tracked quests are marked. Click Customs.', advance: 'click' },
+  {
+    target: () => `[data-tour="loc-${tourMap()}"]`,
+    title: 'Pick a map',
+    text: 'Maps with tracked quests are marked. Click {map}.',
+    vars: () => ({ map: app.mapsByName.get(tourMap())?.name ?? 'Customs' }),
+    advance: 'click',
+  },
   { target: '[data-tour="planner-side"]', title: 'Your route', text: 'Pick your spawn and exfil; the route goes through every objective. Tick objectives as you do them, the route updates.', advance: 'next' },
   { target: '[data-tour="settings"]', title: 'Pings', text: 'In raid, press the game\'s screenshot key: your position shows up on the Planner as a dot in your colour, for your whole squad. The app finds the game folders by itself; Settings is where to change them.', advance: 'next' },
   {

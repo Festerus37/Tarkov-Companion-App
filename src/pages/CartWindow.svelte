@@ -10,7 +10,7 @@
 
 <div class="cartwin">
   <div class="drag" data-tauri-drag-region></div>
-  <CartPanel onclose={hide} />
+  <CartPanel onclose={hide} allMates />
 </div>
 
 <style>

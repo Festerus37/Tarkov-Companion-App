@@ -38,14 +38,41 @@
   const date = (ms: number) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' });
 </script>
 
+{#snippet info(c: Card)}
+  <div class="info">
+    <dl>
+      <dt>{_('Quests')}</dt><dd>{c.quests}/{questTotal}</dd>
+      <dt>Kappa</dt><dd>{c.kappa}/{kappaIds.length}</dd>
+      <dt>{_('Raids')}</dt><dd>{fmt(c.stats?.raids)}</dd>
+      <dt>{_('Survived')}</dt><dd>{fmt(c.stats?.survived)}</dd>
+      <dt>{_('Survival rate')}</dt><dd>{fmt(c.stats?.survivalRate, '%')}</dd>
+      <dt>{_('Survived in a row')}</dt><dd>{fmt(c.stats?.streak)}</dd>
+      <dt>KIA</dt><dd>{fmt(c.stats?.kia)}</dd>
+      <dt>MIA</dt><dd>{fmt(c.stats?.mia)}</dd>
+      <dt>{_('Kills')}</dt><dd>{fmt(c.stats?.kills)}</dd>
+      <dt>K/D</dt><dd class="big">{fmt(c.stats?.kd)}</dd>
+      <dt>{_('Online (h)')}</dt><dd>{c.stats?.online !== undefined ? Math.round(c.stats.online) : '–'}</dd>
+    </dl>
+    <div class="foot">
+      {#if c.stats}{_('Stats from')} {date(c.stats.at)}{:else}{_('No stats yet')}{/if}
+      {#if c.me}<button class="link" onclick={() => (stats.open = true)}>{_('Update')}</button>{/if}
+    </div>
+  </div>
+{/snippet}
+
 <div class="lineup">
   {#each slots as sl (sl.slot)}
     {@const c = card(sl.member)}
     {@const photo = okPhoto(c?.stats?.avatar) ? c?.stats?.avatar : undefined}
     <div class="pmc" class:empty={!c} class:has-photo={!!photo} style="--c:{sl.hex}">
-      {#if photo}
-        <!-- their own character, cut from their weekly stats screenshot -->
-        <img class="photo" src={photo} alt={c?.name ?? ''} />
+      {#if c && photo}
+        <!-- the left panel of their weekly stats screenshot: level, faction, prestige, character -->
+        <div class="shot">
+          <img class="photo" src={photo} alt={c.name} />
+          <div class="cover"></div>
+          <div class="vname" title={c.name}>{c.name}</div>
+        </div>
+        {@render info(c)}
       {:else if c}
         <svg class="fig" viewBox="0 0 100 200" aria-hidden="true">
           <!-- our own silhouette: helmet, plate carrier, rifle -->
@@ -56,33 +83,13 @@
           <path d="M37 101h26l2 46 1 44h-10l-4-60-2 60H40l1-44z" />
           <path d="M18 70l46-16 3 6-46 16z" class="gun" />
         </svg>
-      {/if}
-      {#if c}<div class="shade"></div>{/if}
-      {#if c}
+        <div class="shade"></div>
         <header>
           <div class="side">{c.faction && c.faction !== 'Any' ? c.faction : ''}</div>
           <div class="name" title={c.name}>{c.name}</div>
           <div class="lvl"><b>{c.level || '–'}</b><span>{_('Level')}</span>{#if c.prestige}<i title={_('Prestige')}>P{c.prestige}</i>{/if}</div>
         </header>
-        <div class="info">
-          <dl>
-            <dt>{_('Quests')}</dt><dd>{c.quests}/{questTotal}</dd>
-            <dt>Kappa</dt><dd>{c.kappa}/{kappaIds.length}</dd>
-            <dt>{_('Raids')}</dt><dd>{fmt(c.stats?.raids)}</dd>
-            <dt>{_('Survived')}</dt><dd>{fmt(c.stats?.survived)}</dd>
-            <dt>{_('Survival rate')}</dt><dd>{fmt(c.stats?.survivalRate, '%')}</dd>
-            <dt>{_('Survived in a row')}</dt><dd>{fmt(c.stats?.streak)}</dd>
-            <dt>KIA</dt><dd>{fmt(c.stats?.kia)}</dd>
-            <dt>MIA</dt><dd>{fmt(c.stats?.mia)}</dd>
-            <dt>{_('Kills')}</dt><dd>{fmt(c.stats?.kills)}</dd>
-            <dt>K/D</dt><dd class="big">{fmt(c.stats?.kd)}</dd>
-            <dt>{_('Online (h)')}</dt><dd>{c.stats?.online !== undefined ? Math.round(c.stats.online) : '–'}</dd>
-          </dl>
-          <div class="foot">
-            {#if c.stats}{_('Stats from')} {date(c.stats.at)}{:else}{_('No stats yet')}{/if}
-            {#if c.me}<button class="link" onclick={() => (stats.open = true)}>{_('Update')}</button>{/if}
-          </div>
-        </div>
+        {@render info(c)}
       {:else}
         <div class="stamp" aria-hidden="true">
           <b>{_('Confidential')}</b>
@@ -110,8 +117,8 @@
     container-type: inline-size; /* text inside scales with the card */
     position: relative;
     overflow: hidden;
-    height: min(var(--h), calc((100cqw - 48px) / 5 / 0.46));
-    width: min(calc(var(--h) * 0.46), calc((100cqw - 48px) / 5));
+    height: min(var(--h), calc((100cqw - 48px) / 5 / 0.56));
+    width: min(calc(var(--h) * 0.56), calc((100cqw - 48px) / 5));
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--c) 50%, var(--line));
     background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--c) 22%, #15171a), #0c0d0f 75%);
@@ -155,20 +162,67 @@
     letter-spacing: 0.18em;
     font-weight: 700;
   }
-  .photo {
-    position: absolute;
-    left: 0;
+  /* Photo cards: the screenshot panel on top at its own aspect, stats underneath. */
+  .pmc.has-photo {
+    background: #0b0d0f;
+    justify-content: flex-start;
+  }
+  .shot {
+    position: relative;
     width: 100%;
-    /* whole character from helmet to boots, a bit below the name, edges faded into the card */
-    top: 2.5%;
-    height: 97.5%;
-    object-fit: contain;
-    object-position: 50% 100%;
-    --fade: linear-gradient(90deg, #0000, #000 16%, #000 84%, #0000), linear-gradient(180deg, #0000, #000 10%);
-    -webkit-mask-image: var(--fade);
-    -webkit-mask-composite: source-in;
-    mask-image: var(--fade);
-    mask-composite: intersect;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* fills the card above the stats; the right edge (game's own stats, under the name) gives way first */
+    object-fit: cover;
+    object-position: 25% 0;
+    -webkit-mask-image: linear-gradient(180deg, #000 82%, #0000);
+    mask-image: linear-gradient(180deg, #000 82%, #0000);
+  }
+  /* hides the game's own short stats (top right of the panel) under the name */
+  .cover {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 40%;
+    height: 13%;
+    background: linear-gradient(90deg, #12191e00, #12191e 22%);
+  }
+  .vname {
+    position: absolute;
+    top: 1.5%;
+    right: 2%;
+    max-height: 70%;
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    font-size: clamp(1.4rem, 12cqw, 3rem);
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    color: var(--c);
+    text-shadow: 0 0 10px #000, 0 1px 3px #000;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* stats in two columns under the photo */
+  .has-photo .info {
+    margin-top: auto;
+    padding: 4px 10px 8px;
+  }
+  .has-photo dl {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    font-size: clamp(0.72rem, 4.3cqw, 1.05rem);
+  }
+  .has-photo dt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .fig {
     position: absolute;

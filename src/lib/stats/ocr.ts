@@ -43,16 +43,17 @@ export async function readStatsImage(worker: Worker, image: Blob | string, width
   return statsFromCells(values, first);
 }
 
-/** The character render on the left of the Overall screen, as a small JPEG
- *  data URL (~6 KB) for the squad line-up. The game's UI scales with the
- *  window height and sits on the left, so the box is in units of height. */
+/** The whole left panel of the Overall screen (level badge, faction logo,
+ *  prestige, character, the game's short stats top right) as a JPEG data URL
+ *  (~40 KB) for the squad line-up. The game's UI scales with the window height
+ *  and sits on the left, so the box is in units of height. Aspect ~0.79. */
 export async function characterThumb(bytes: ArrayBuffer): Promise<string | undefined> {
   try {
     const bmp = await createImageBitmap(new Blob([bytes]));
     const H = bmp.height;
-    const sx = 0.168 * H, sy = 0.06 * H, sw = (0.405 - 0.168) * H, sh = (0.775 - 0.06) * H;
+    const sx = 0.014 * H, sy = 0.045 * H, sw = (0.581 - 0.014) * H, sh = (0.765 - 0.045) * H;
     if (sx + sw > bmp.width) return undefined;
-    const outH = Math.min(600, Math.round(sh));
+    const outH = Math.min(640, Math.round(sh));
     const outW = Math.round((sw / sh) * outH);
     const c = new OffscreenCanvas(outW, outH);
     c.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, outW, outH);

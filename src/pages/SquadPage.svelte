@@ -264,7 +264,7 @@
     --h: clamp(380px, calc(100vh - 270px), 880px);
   }
   .member {
-    width: min(calc(var(--h) * 0.46), calc((100cqw - 48px) / 5));
+    width: min(calc(var(--h) * 0.56), calc((100cqw - 48px) / 5));
     min-width: 0;
     flex-wrap: wrap;
     display: flex;

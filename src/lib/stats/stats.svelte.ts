@@ -17,13 +17,13 @@ class StatsStore {
     this.#all[app.mode] = s;
     writeJson(key(app.mode), s);
   }
-  /** Weekly reminder due? Snoozed for a day with "Later". */
+  /** Weekly reminder due for the current mode? Snoozed for a day with "Later". */
   get due() {
-    const snooze = readJson<number>('stats:snooze', 0);
+    const snooze = readJson<number>(`stats:snooze:${app.mode}`, 0);
     return Date.now() > snooze && Date.now() - (this.mine?.at ?? 0) > WEEK;
   }
   later() {
-    writeJson('stats:snooze', Date.now() + 24 * 3600_000);
+    writeJson(`stats:snooze:${app.mode}`, Date.now() + 24 * 3600_000);
     this.open = false;
   }
 }

@@ -46,7 +46,7 @@
       {#if photo}
         <!-- their own character, cut from their weekly stats screenshot -->
         <img class="photo" src={photo} alt={c?.name ?? ''} />
-      {:else}
+      {:else if c}
         <svg class="fig" viewBox="0 0 100 200" aria-hidden="true">
           <!-- our own silhouette: helmet, plate carrier, rifle -->
           <ellipse cx="50" cy="196" rx="34" ry="4" fill="#000" opacity="0.5" />
@@ -57,7 +57,7 @@
           <path d="M18 70l46-16 3 6-46 16z" class="gun" />
         </svg>
       {/if}
-      <div class="shade"></div>
+      {#if c}<div class="shade"></div>{/if}
       {#if c}
         <header>
           <div class="name">{c.name}</div>
@@ -84,10 +84,6 @@
           </div>
         </div>
       {:else}
-        <header>
-          <div class="name">{_('Open')}</div>
-          <div class="side">{sl.name}</div>
-        </header>
         <div class="stamp" aria-hidden="true">
           <b>{_('Confidential')}</b>
           <span>{_('Establishing connection')}</span>
@@ -98,17 +94,24 @@
 </div>
 
 <style>
+  /* Cards keep their size from the window height (as long as five fit side by side)
+     and the gaps between them grow as the window widens. */
   .lineup {
+    container-type: inline-size;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    column-gap: 12px;
     margin: 8px 0 14px;
+    --h: clamp(380px, calc(100vh - 270px), 880px);
   }
   /* Tall card, the character photo fills it, stats sit on top of the lower part. */
   .pmc {
+    container-type: inline-size; /* text inside scales with the card */
     position: relative;
     overflow: hidden;
-    height: clamp(460px, calc(100vh - 290px), 760px);
+    height: min(var(--h), calc((100cqw - 48px) / 5 / 0.46));
+    width: min(calc(var(--h) * 0.46), calc((100cqw - 48px) / 5));
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--c) 50%, var(--line));
     background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--c) 22%, #15171a), #0c0d0f 75%);
@@ -118,11 +121,8 @@
     justify-content: space-between;
   }
   .pmc.empty {
-    border-style: dashed;
-    border-color: color-mix(in srgb, var(--c) 25%, var(--line));
-  }
-  .pmc.empty > :not(.stamp) {
-    opacity: 0.4;
+    background: #0d0e10;
+    border-color: color-mix(in srgb, var(--c) 45%, #0d0e10);
   }
   /* Rubber stamp across an open slot. */
   .stamp {
@@ -133,11 +133,11 @@
     width: 118%;
     padding: 10px 0 9px;
     text-align: center;
-    color: #c8423a;
-    border-top: 3px double #c8423a;
-    border-bottom: 3px double #c8423a;
-    background: rgba(12, 13, 15, 0.55);
-    opacity: 0.85;
+    color: var(--accent);
+    border-top: 3px double var(--accent);
+    border-bottom: 3px double var(--accent);
+    background: rgba(200, 185, 138, 0.06);
+    opacity: 0.9;
     pointer-events: none;
     font-family: 'Courier New', ui-monospace, monospace;
     text-transform: uppercase;
@@ -145,23 +145,30 @@
   }
   .stamp b {
     display: block;
-    font-size: clamp(1.1rem, 1.9vw, 1.7rem);
+    font-size: clamp(1.1rem, 10.5cqw, 2.6rem);
     letter-spacing: 0.22em;
     font-weight: 900;
   }
   .stamp span {
     display: block;
-    font-size: clamp(0.62rem, 0.85vw, 0.8rem);
+    font-size: clamp(0.6rem, 4.6cqw, 1.1rem);
     letter-spacing: 0.18em;
     font-weight: 700;
   }
   .photo {
     position: absolute;
-    inset: 0;
+    left: 0;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 50% 15%;
+    /* whole character from helmet to boots, a bit below the name, edges faded into the card */
+    top: 9%;
+    height: 91%;
+    object-fit: contain;
+    object-position: 50% 100%;
+    --fade: linear-gradient(90deg, #0000, #000 16%, #000 84%, #0000), linear-gradient(180deg, #0000, #000 10%);
+    -webkit-mask-image: var(--fade);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--fade);
+    mask-composite: intersect;
   }
   .fig {
     position: absolute;
@@ -183,7 +190,7 @@
   .shade {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, #000b 0%, #0000 22%, #0000 45%, #000d 72%, #000f 100%);
+    background: linear-gradient(180deg, #000a 0%, #0000 20%, #0000 50%, #000a 68%, #000c 100%);
     pointer-events: none;
   }
   header,
@@ -195,7 +202,7 @@
     text-align: center;
   }
   .name {
-    font-size: 1.25rem;
+    font-size: clamp(1.1rem, 8cqw, 2rem);
     font-weight: 800;
     letter-spacing: 0.05em;
     color: var(--c);
@@ -205,7 +212,7 @@
     white-space: nowrap;
   }
   .side {
-    font-size: 0.72rem;
+    font-size: clamp(0.65rem, 4cqw, 0.95rem);
     letter-spacing: 0.25em;
     color: #ddd;
     min-height: 1em;
@@ -218,11 +225,11 @@
     margin-top: 2px;
   }
   .lvl b {
-    font-size: 1.7rem;
+    font-size: clamp(1.5rem, 11cqw, 2.7rem);
     text-shadow: 0 1px 6px #000;
   }
   .lvl span {
-    font-size: 0.72rem;
+    font-size: clamp(0.65rem, 4cqw, 0.95rem);
     color: #ccc;
     text-transform: uppercase;
   }
@@ -239,7 +246,10 @@
     grid-template-columns: 1fr auto;
     gap: 3px 10px;
     margin: 0;
-    font-size: 0.85rem;
+    font-size: clamp(0.8rem, 5cqw, 1.2rem);
+  }
+  dl {
+    text-shadow: 0 1px 3px #000, 0 0 8px #000;
   }
   dt {
     color: #bbb;
@@ -252,11 +262,11 @@
   }
   dd.big {
     color: var(--c);
-    font-size: 1rem;
+    font-size: 1.2em;
   }
   .foot {
     margin-top: 8px;
-    font-size: 0.72rem;
+    font-size: clamp(0.68rem, 4cqw, 0.9rem);
     color: #aaa;
     display: flex;
     gap: 6px;

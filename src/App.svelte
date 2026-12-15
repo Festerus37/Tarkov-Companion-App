@@ -69,12 +69,14 @@
     writeJson('shotKeyOk', true);
     shotKey = 'ok';
   }
-  // Weekly stats reminder, once per app start, never on top of the intro, tour or key prompt.
-  let statsAsked = false;
+  // Weekly stats reminder: checked on start and again on every PVE/PVP switch (stats are per mode),
+  // never on top of the intro, tour or key prompt.
+  let statsChecked = '';
   $effect(() => {
-    if (mini || statsAsked || !inTauri || shotKey !== 'ok' || !tourOver) return;
-    statsAsked = true;
-    if (stats.due) setTimeout(() => !tour.active && (stats.open = true), 600);
+    const mode = app.mode;
+    if (mini || statsChecked === mode || !inTauri || shotKey !== 'ok' || !tourOver) return;
+    statsChecked = mode;
+    if (stats.due) setTimeout(() => !tour.active && app.mode === mode && (stats.open = true), 600);
   });
 </script>
 

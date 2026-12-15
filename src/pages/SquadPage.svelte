@@ -162,7 +162,11 @@
     max-width: 880px;
   }
   .squad.wide {
-    max-width: 1500px;
+    max-width: none;
+  }
+  .squad.wide h1 {
+    font-size: clamp(2.4rem, 3vw, 3.6rem);
+    margin-bottom: 8px;
   }
   h1 {
     margin: 0 0 14px;
@@ -252,7 +256,7 @@
   /* Compact roster under the line-up: one short line per slot. */
   .members {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 6px;
   }
   .member {

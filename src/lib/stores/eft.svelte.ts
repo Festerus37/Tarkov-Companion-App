@@ -126,6 +126,17 @@ class EftStore {
 
   // Kept in localStorage so the mini window knows the raid's map too.
   #raidJump: ReturnType<typeof setTimeout> | undefined;
+  #nextLeg(map: string) {
+    const m = /^#\/planner\/([^?]+)\?(.*)$/.exec(location.hash);
+    if (!m) return;
+    const qs = new URLSearchParams(m[2]);
+    const chain = (qs.get('chain') ?? '').split(',');
+    const i = chain.indexOf(m[1]);
+    if (i < 0 || chain[i + 1] !== map) return;
+    const keep = new URLSearchParams();
+    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (qs.get(k)) keep.set(k, qs.get(k)!);
+    location.hash = `#/planner/${map}?${keep.toString()}`;
+  }
   #setMap(m: string | null) {
     this.currentMap = m;
     writeJson('eft:currentMap', m);
@@ -214,8 +225,11 @@ class EftStore {
         const map = this.mapFromNameId(ev.mapNameId);
         this.#setMap(map);
         if (ev.transit) {
-          // arrived through a transit: the main planner stays where it was (Tomas)
+          // Arrived through a transit: the main planner stays where it was (Tomas), unless
+          // it's planning a multi-map chain and this is the chain's next map: then that leg
+          // is done and the planner moves on, waiting for where I arrived.
           clearTimeout(this.#raidJump);
+          if (map && !initial && Date.now() - tsMs(ev.ts) < 5 * 60_000) this.#nextLeg(map);
         } else if (map && !initial && Date.now() - tsMs(ev.ts) < 5 * 60_000) {
           // New raid: once it's clear it isn't a transit (the transit line follows
           // the scene load), move the main planner there, if it's on the Planner.

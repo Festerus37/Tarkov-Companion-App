@@ -25,7 +25,14 @@
     if (h && location.hash !== h) location.hash = h;
   };
   const toMap = (map: string | null) => {
-    if (map && !location.hash.startsWith(`#/planner/${map}`)) location.hash = `#/planner/${map}`;
+    if (!map || location.hash.startsWith(`#/planner/${map}`)) return;
+    // keep a multi-map plan when the new map is one of its legs (e.g. after a transit)
+    const qs = new URLSearchParams(location.hash.split('?')[1] ?? '');
+    const keep = new URLSearchParams();
+    if ((qs.get('chain') ?? '').split(',').includes(map))
+      for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (qs.get(k)) keep.set(k, qs.get(k)!);
+    const rest = keep.toString();
+    location.hash = `#/planner/${map}${rest ? `?${rest}` : ''}`;
   };
   const mainHash = () => readJson<string>('planner:mainHash', '');
   if (!location.hash.startsWith('#/planner')) location.hash = eft.currentMap ? overlayRoute() : mainHash() || overlayRoute();

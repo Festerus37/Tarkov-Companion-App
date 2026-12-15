@@ -155,11 +155,16 @@
   // a spawn left over from an earlier raid). Each ping is used once per window.
   $effect(() => {
     const pin = eft.myPin;
-    if (!pin || !gameMap || pin.map !== gameMap.normalizedName || legIndex > 0) return;
+    if (!pin || !gameMap || pin.map !== gameMap.normalizedName) return;
     if (Date.now() - pin.at > 120_000) return;
     const key = `planner:spawnPin:${inOverlay ? 'overlay' : 'main'}`;
     if (readJson<number>(key, 0) === pin.at) return;
     writeJson(key, pin.at);
+    if (prevMap) {
+      // arrived through a transit: start right where I pinged, if I haven't said yet
+      if (!arrivalPos) setQuery({ from: `${Math.round(pin.pos.x)},${Math.round(pin.pos.y)},${Math.round(pin.pos.z)}`, spawn: null });
+      return;
+    }
     let best: { id: string; d: number } | null = null;
     for (const a of spawns)
       for (const p of a.points) {
@@ -180,9 +185,17 @@
   });
   const forcedExitId = $derived(exitChoice !== 'auto' ? exitChoice : (requiredExit?.exit.id ?? null));
 
-  const startPos = $derived(arrival?.pos ?? (prevMap ? null : (spawn?.pos ?? null)));
+  // After a transit the arrival point isn't fixed (Tomas): the leg waits until the player
+  // says where they are: a ping (?from=x,y,z), a spawn area, or "next to the transit".
+  const fromPos = $derived.by(() => {
+    const v = (q.from ?? '').split(',').map(Number);
+    return v.length === 3 && v.every(Number.isFinite) ? { x: v[0], y: v[1], z: v[2] } : null;
+  });
+  const arrivalPos = $derived(fromPos ?? (q.spawn === 'transit' ? (arrival?.pos ?? null) : (spawn?.pos ?? null)));
+  const waitingArrival = $derived(!!prevMap && !arrivalPos);
+  const startPos = $derived(prevMap ? arrivalPos : (spawn?.pos ?? null));
   const plan = $derived(
-    input
+    input && !waitingArrival
       ? departure
         ? planRoute(input.groups, startPos, [transitExit(departure)], departure.markerId)
         : planRoute(input.groups, startPos, exits, forcedExitId)
@@ -524,7 +537,14 @@
 
       {#if prevMap}
         <h4>{_('2. Arrive')}</h4>
-        <p class="small">{_('Through the transit from')} <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a>{#if !arrival} <span class="muted">{_('(its position isn\'t known, so the route starts at the first objective)')}</span>{/if}</p>
+        <p class="small">{_('Through the transit from')} <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a></p>
+        <select value={fromPos ? 'ping' : (q.spawn ?? '')} onchange={(e) => setQuery({ spawn: e.currentTarget.value === 'ping' ? null : e.currentTarget.value || null, from: e.currentTarget.value === 'ping' ? (q.from ?? null) : null })}>
+          <option value="">{_('Where did you arrive? (screenshot or pick)')}</option>
+          {#if fromPos}<option value="ping">{_('Where I pinged')}</option>{/if}
+          {#if arrival}<option value="transit">{_('Next to the transit back to')} {prevMap.name}</option>{/if}
+          {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+        </select>
+        {#if waitingArrival}<p class="warn small">{_('Take a screenshot in game or pick a spot: the route starts there.')}</p>{/if}
       {:else}
       <h4>{_('2. Spawn')}</h4>
       <select value={spawnId ?? ''} onchange={(e) => setQuery({ spawn: e.currentTarget.value || null })}>
@@ -912,5 +932,8 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
+  }
+  .warn {
+    color: var(--warn);
   }
 </style>

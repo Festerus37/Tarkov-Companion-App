@@ -533,4 +533,8 @@ export const SK: Record<string, string> = {
   'The Raid Planner of your raid: map, route and pings. Outside a raid it shows what the main Planner shows; in raid you can look at other maps. Any ping in your squad jumps it to that map.': 'Plánovač tvojho raidu: mapa, trasa a pingy. Mimo raidu ukazuje to isté čo hlavný plánovač, v raide si môžeš pozrieť aj iné mapy. Každý ping v tíme ho prepne na tú mapu.',
   'Your tracked quests on the map the overlay shows (hidden when there are none).': 'Tvoje sledované questy na mape, ktorú overlay ukazuje (skryje sa, keď tam žiadne nie sú).',
   'Your cart (only when it has something in it).': 'Tvoj košík (len keď v ňom niečo je).',
+  'Where did you arrive? (screenshot or pick)': 'Kde si sa objavil? (screenshot alebo vyber)',
+  'Where I pinged': 'Kde som pingol',
+  'Next to the transit back to': 'Pri tranzite späť na',
+  'Take a screenshot in game or pick a spot: the route starts there.': 'Sprav v hre screenshot alebo vyber miesto: trasa začne tam.',
 };

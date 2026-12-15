@@ -34,46 +34,60 @@
     return { name: m.name, faction: d.faction, level: d.level, prestige: d.prestige, quests: d.completed.length, kappa: kappaIds.filter((id) => m.completed.has(id)).length, stats: d.stats ?? null, me };
   }
   const fmt = (n: number | undefined, suffix = '') => (n === undefined ? '–' : `${n.toLocaleString('en-US').replace(/,/g, ' ')}${suffix}`);
+  const okPhoto = (a: string | undefined): a is string => !!a && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(a);
   const date = (ms: number) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' });
 </script>
 
 <div class="lineup">
   {#each slots as sl (sl.slot)}
     {@const c = card(sl.member)}
-    <div class="pmc" class:empty={!c} style="--c:{sl.hex}">
-      {#if c?.stats?.avatar && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(c.stats.avatar)}
+    {@const photo = okPhoto(c?.stats?.avatar) ? c?.stats?.avatar : undefined}
+    <div class="pmc" class:empty={!c} class:has-photo={!!photo} style="--c:{sl.hex}">
+      {#if photo}
         <!-- their own character, cut from their weekly stats screenshot -->
-        <img class="photo" src={c.stats.avatar} alt={c.name} />
+        <img class="photo" src={photo} alt={c?.name ?? ''} />
       {:else}
-      <svg class="fig" viewBox="0 0 100 200" aria-hidden="true">
-        <!-- our own silhouette: helmet, plate carrier, rifle -->
-        <ellipse cx="50" cy="196" rx="34" ry="4" fill="#000" opacity="0.5" />
-        <path d="M37 22c0-9 6-15 13-15s13 6 13 15v4H37z" />
-        <rect x="40" y="25" width="20" height="16" rx="5" />
-        <path d="M29 46c4-4 12-6 21-6s17 2 21 6l5 44-8 3-2-24-3 32H37l-3-32-2 24-8-3z" />
-        <path d="M37 101h26l2 46 1 44h-10l-4-60-2 60H40l1-44z" />
-        <path d="M18 70l46-16 3 6-46 16z" class="gun" />
-      </svg>
+        <svg class="fig" viewBox="0 0 100 200" aria-hidden="true">
+          <!-- our own silhouette: helmet, plate carrier, rifle -->
+          <ellipse cx="50" cy="196" rx="34" ry="4" fill="#000" opacity="0.5" />
+          <path d="M37 22c0-9 6-15 13-15s13 6 13 15v4H37z" />
+          <rect x="40" y="25" width="20" height="16" rx="5" />
+          <path d="M29 46c4-4 12-6 21-6s17 2 21 6l5 44-8 3-2-24-3 32H37l-3-32-2 24-8-3z" />
+          <path d="M37 101h26l2 46 1 44h-10l-4-60-2 60H40l1-44z" />
+          <path d="M18 70l46-16 3 6-46 16z" class="gun" />
+        </svg>
       {/if}
+      <div class="shade"></div>
       {#if c}
-        <div class="name">{c.name}</div>
-        <div class="side">{c.faction && c.faction !== 'Any' ? c.faction : ''}</div>
-        <div class="lvl"><b>{c.level || '–'}</b><span>{_('Level')}</span>{#if c.prestige}<i title={_('Prestige')}>P{c.prestige}</i>{/if}</div>
-        <dl>
-          <dt>{_('Quests')}</dt><dd>{c.quests}/{questTotal}</dd>
-          <dt>Kappa</dt><dd>{c.kappa}/{kappaIds.length}</dd>
-          <dt>{_('Raids')}</dt><dd>{fmt(c.stats?.raids)}</dd>
-          <dt>{_('Survival rate')}</dt><dd>{fmt(c.stats?.survivalRate, '%')}</dd>
-          <dt>{_('Kills')}</dt><dd>{fmt(c.stats?.kills)}</dd>
-          <dt>K/D</dt><dd>{fmt(c.stats?.kd)}</dd>
-        </dl>
-        <div class="foot">
-          {#if c.stats}{_('Stats from')} {date(c.stats.at)}{:else}{_('No stats yet')}{/if}
-          {#if c.me}<button class="link" onclick={() => (stats.open = true)}>{_('Update')}</button>{/if}
+        <header>
+          <div class="name">{c.name}</div>
+          <div class="side">{c.faction && c.faction !== 'Any' ? c.faction : ''}</div>
+          <div class="lvl"><b>{c.level || '–'}</b><span>{_('Level')}</span>{#if c.prestige}<i title={_('Prestige')}>P{c.prestige}</i>{/if}</div>
+        </header>
+        <div class="info">
+          <dl>
+            <dt>{_('Quests')}</dt><dd>{c.quests}/{questTotal}</dd>
+            <dt>Kappa</dt><dd>{c.kappa}/{kappaIds.length}</dd>
+            <dt>{_('Raids')}</dt><dd>{fmt(c.stats?.raids)}</dd>
+            <dt>{_('Survived')}</dt><dd>{fmt(c.stats?.survived)}</dd>
+            <dt>{_('Survival rate')}</dt><dd>{fmt(c.stats?.survivalRate, '%')}</dd>
+            <dt>{_('Survived in a row')}</dt><dd>{fmt(c.stats?.streak)}</dd>
+            <dt>KIA</dt><dd>{fmt(c.stats?.kia)}</dd>
+            <dt>MIA</dt><dd>{fmt(c.stats?.mia)}</dd>
+            <dt>{_('Kills')}</dt><dd>{fmt(c.stats?.kills)}</dd>
+            <dt>K/D</dt><dd class="big">{fmt(c.stats?.kd)}</dd>
+            <dt>{_('Online (h)')}</dt><dd>{c.stats?.online !== undefined ? Math.round(c.stats.online) : '–'}</dd>
+          </dl>
+          <div class="foot">
+            {#if c.stats}{_('Stats from')} {date(c.stats.at)}{:else}{_('No stats yet')}{/if}
+            {#if c.me}<button class="link" onclick={() => (stats.open = true)}>{_('Update')}</button>{/if}
+          </div>
         </div>
       {:else}
-        <div class="name muted">{_('Open')}</div>
-        <div class="side">{sl.name}</div>
+        <header>
+          <div class="name">{_('Open')}</div>
+          <div class="side">{sl.name}</div>
+        </header>
       {/if}
     </div>
   {/each}
@@ -82,40 +96,45 @@
 <style>
   .lineup {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 10px;
-    margin: 6px 0 16px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin: 8px 0 14px;
   }
+  /* Tall card, the character photo fills it, stats sit on top of the lower part. */
   .pmc {
     position: relative;
+    overflow: hidden;
+    height: clamp(460px, calc(100vh - 290px), 760px);
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--c) 50%, var(--line));
+    background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--c) 22%, #15171a), #0c0d0f 75%);
+    box-shadow: inset 0 3px 0 var(--c);
     display: flex;
     flex-direction: column;
-    align-items: center;
-    padding: 10px 10px 8px;
-    border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line));
-    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 18%, transparent), var(--panel) 55%);
-    box-shadow: inset 0 3px 0 var(--c);
-    min-width: 0;
+    justify-content: space-between;
   }
   .pmc.empty {
-    opacity: 0.45;
+    opacity: 0.4;
     border-style: dashed;
   }
+  .photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 15%;
+  }
   .fig {
-    width: 64%;
-    max-height: 150px;
+    position: absolute;
+    left: 50%;
+    top: 12%;
+    translate: -50% 0;
+    height: 62%;
     fill: color-mix(in srgb, var(--c) 35%, #14161a);
     stroke: var(--c);
-    stroke-width: 1.4;
-    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 45%, transparent));
-  }
-  .photo {
-    height: 150px;
-    max-width: 70%;
-    object-fit: contain;
-    border-radius: 6px;
-    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 45%, transparent));
+    stroke-width: 1.2;
+    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c) 45%, transparent));
   }
   .fig .gun {
     fill: #222;
@@ -123,34 +142,50 @@
   .fig ellipse {
     stroke: none;
   }
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #000b 0%, #0000 22%, #0000 45%, #000d 72%, #000f 100%);
+    pointer-events: none;
+  }
+  header,
+  .info {
+    position: relative;
+    padding: 12px 14px;
+  }
+  header {
+    text-align: center;
+  }
   .name {
-    margin-top: 4px;
+    font-size: 1.25rem;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     color: var(--c);
-    max-width: 100%;
+    text-shadow: 0 1px 6px #000;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .side {
     font-size: 0.72rem;
-    letter-spacing: 0.2em;
-    color: var(--muted);
+    letter-spacing: 0.25em;
+    color: #ddd;
     min-height: 1em;
   }
   .lvl {
     display: flex;
+    justify-content: center;
     align-items: baseline;
     gap: 5px;
-    margin: 4px 0 6px;
+    margin-top: 2px;
   }
   .lvl b {
-    font-size: 1.5rem;
+    font-size: 1.7rem;
+    text-shadow: 0 1px 6px #000;
   }
   .lvl span {
     font-size: 0.72rem;
-    color: var(--muted);
+    color: #ccc;
     text-transform: uppercase;
   }
   .lvl i {
@@ -164,26 +199,31 @@
   dl {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 2px 8px;
+    gap: 3px 10px;
     margin: 0;
-    width: 100%;
-    font-size: 0.8rem;
+    font-size: 0.85rem;
   }
   dt {
-    color: var(--muted);
+    color: #bbb;
   }
   dd {
     margin: 0;
     text-align: right;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
+  dd.big {
+    color: var(--c);
+    font-size: 1rem;
+  }
   .foot {
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: 0.72rem;
-    color: var(--muted);
+    color: #aaa;
     display: flex;
     gap: 6px;
     align-items: center;
+    justify-content: center;
   }
   .link {
     background: none;

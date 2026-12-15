@@ -68,7 +68,7 @@
   });
 </script>
 
-<div class="scroll-page squad">
+<div class="scroll-page squad" class:wide={!!squad.session}>
   {#if !squad.session}
     <h1>{_('Squad')}</h1>
     <div class="cards">
@@ -161,6 +161,9 @@
   .squad {
     max-width: 880px;
   }
+  .squad.wide {
+    max-width: 1500px;
+  }
   h1 {
     margin: 0 0 14px;
     letter-spacing: 0.06em;
@@ -246,16 +249,18 @@
     color: var(--bad);
     border-color: #6a2b2a;
   }
+  /* Compact roster under the line-up: one short line per slot. */
   .members {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 6px;
   }
   .member {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 10px 14px;
+    gap: 10px;
+    padding: 5px 10px;
+    font-size: 0.88rem;
     background: var(--panel);
     border: 1px solid var(--line);
     border-left: 4px solid var(--c);
@@ -271,8 +276,8 @@
     background: var(--panel-2);
   }
   .swatch {
-    width: 18px;
-    height: 18px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     background: var(--c);
     flex: none;
@@ -286,6 +291,7 @@
   }
   .who .small {
     flex-basis: 100%;
+    font-size: 0.75rem;
   }
   .member.empty .muted {
     flex: 1;

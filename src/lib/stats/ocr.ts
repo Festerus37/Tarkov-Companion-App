@@ -52,11 +52,11 @@ export async function characterThumb(bytes: ArrayBuffer): Promise<string | undef
     const H = bmp.height;
     const sx = 0.168 * H, sy = 0.06 * H, sw = (0.405 - 0.168) * H, sh = (0.775 - 0.06) * H;
     if (sx + sw > bmp.width) return undefined;
-    const outH = 300;
+    const outH = Math.min(600, Math.round(sh));
     const outW = Math.round((sw / sh) * outH);
     const c = new OffscreenCanvas(outW, outH);
     c.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, outW, outH);
-    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
+    const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.7 });
     return await new Promise<string>((res, rej) => {
       const r = new FileReader();
       r.onload = () => res(String(r.result));

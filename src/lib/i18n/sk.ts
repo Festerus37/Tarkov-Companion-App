@@ -529,4 +529,8 @@ export const SK: Record<string, string> = {
   'Hide': 'Skryť',
   'Hide panel': 'Skryť panel',
   'Show panel': 'Zobraziť panel',
+  'No second monitor? Set a key in Settings, Raid overlay. In game (Borderless or Windowed) that key brings up the windows below over the game, and hides them again. Drag and resize them: they stay where you put them.': 'Nemáš druhý monitor? Nastav si klávesu v Nastaveniach, Raid overlay. V hre (Borderless alebo Windowed) ti tá klávesa zobrazí okná nižšie priamo nad hrou a znova ich skryje. Môžeš ich posúvať a meniť veľkosť, zostanú tam, kde ich necháš.',
+  'The Raid Planner of your raid: map, route and pings. Outside a raid it shows what the main Planner shows; in raid you can look at other maps. Any ping in your squad jumps it to that map.': 'Plánovač tvojho raidu: mapa, trasa a pingy. Mimo raidu ukazuje to isté čo hlavný plánovač, v raide si môžeš pozrieť aj iné mapy. Každý ping v tíme ho prepne na tú mapu.',
+  'Your tracked quests on the map the overlay shows (hidden when there are none).': 'Tvoje sledované questy na mape, ktorú overlay ukazuje (skryje sa, keď tam žiadne nie sú).',
+  'Your cart (only when it has something in it).': 'Tvoj košík (len keď v ňom niečo je).',
 };

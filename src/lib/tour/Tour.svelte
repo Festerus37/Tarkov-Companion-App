@@ -13,7 +13,7 @@
     if (!step) return;
     let raf = 0;
     const tick = () => {
-      const el = document.querySelector(step.target);
+      const el = step.target ? document.querySelector(step.target) : null;
       if (el) {
         const r = el.getBoundingClientRect();
         rect = r.width || r.height ? { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 } : null;
@@ -36,7 +36,9 @@
   });
 
   const CARD_W = 340;
+  const cardW = $derived(tour.current?.image ? Math.min(980, vw - 40) : CARD_W);
   const card = $derived.by(() => {
+    if (tour.current?.image) return { left: (vw - cardW) / 2, top: 20 };
     if (!rect) return { left: vw / 2 - CARD_W / 2, top: vh / 2 - 90 };
     const below = rect.y + rect.h + 12;
     const top = below + 190 < vh ? below : Math.max(12, rect.y - 202);
@@ -57,10 +59,19 @@
     {:else}
       <div class="shade" style="inset:0"></div>
     {/if}
-    <div class="card" style="left:{card.left}px;top:{card.top}px;width:{CARD_W}px">
+    <div class="card" class:wide={!!s.image} style="left:{card.left}px;top:{card.top}px;width:{cardW}px">
       <div class="stepno">{tour.step + 1} / {STEPS.length}</div>
       <h3>{_(s.title)}</h3>
       <p>{_(s.text)}</p>
+      {#if s.image}
+        <div class="pic">
+          <img src={s.image.src} alt="" />
+          {#each s.image.marks as [x, y], i (i)}<b class="mark" style="left:{x * 100}%;top:{y * 100}%">{i + 1}</b>{/each}
+        </div>
+        <ol class="legend">
+          {#each s.image.legend as l, i (i)}<li><b class="mark inline">{i + 1}</b>{_(l)}</li>{/each}
+        </ol>
+      {/if}
       <div class="row">
         {#if s.advance === 'next' || !rect}
           <button class="next" onclick={() => tour.next()}>{tour.step + 1 === STEPS.length ? _('Finish') : _('Next')}</button>
@@ -122,6 +133,56 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
+  }
+  .card.wide {
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+  }
+  .pic {
+    position: relative;
+    margin-bottom: 10px;
+  }
+  .pic img {
+    display: block;
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+  }
+  .mark {
+    position: absolute;
+    translate: -50% -50%;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #111;
+    font-weight: 800;
+    box-shadow: 0 0 0 3px #000a, 0 0 16px #000;
+  }
+  .mark.inline {
+    position: static;
+    translate: none;
+    display: inline-grid;
+    width: 20px;
+    height: 20px;
+    font-size: 0.75rem;
+    margin-right: 8px;
+    box-shadow: none;
+    flex: none;
+  }
+  .legend {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+    font-size: 0.88rem;
+  }
+  .legend li {
+    display: flex;
+    align-items: flex-start;
   }
   .next {
     border-color: var(--accent);

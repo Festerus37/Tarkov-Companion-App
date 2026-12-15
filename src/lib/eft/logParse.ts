@@ -36,6 +36,10 @@ function eventFor(ts: string, message: string, json: string | null): LogEvent | 
     const loc = /Location: ([^,\s]+)/.exec(message);
     if (loc) return { ts, kind: 'raid', mapNameId: loc[1] };
   }
+  // Every raid (PMC or Scav) first loads its scene: "scene preset path:maps/factory_night_preset.bundle".
+  // That replaces whatever map the previous raid left; the transit line below refines it.
+  const preset = /scene preset path:\s*maps\/([a-z0-9_]+?)_preset/i.exec(message);
+  if (preset) return { ts, kind: 'raid', mapNameId: preset[1] };
   // PVE (local raids) has no NetworkGameCreate line. Its map shows up as
   // "[Transit] Flag:Common, RaidId:..., Count:0, Locations:Woods ->"; after a
   // transit the chain grows ("Woods -> Customs ->") and the last one is current.
@@ -133,6 +137,10 @@ export function parseScreenshotName(name: string): ShotPos | null {
 /** Map names as PVE transit lines may print them (squashed lower case). */
 export const MAP_ALIASES: Record<string, string> = {
   customs: 'customs',
+  factoryday: 'factory',
+  factorynight: 'night-factory',
+  factory4day: 'factory',
+  factory4night: 'night-factory',
   factory: 'factory',
   nightfactory: 'night-factory',
   streets: 'streets-of-tarkov',

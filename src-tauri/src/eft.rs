@@ -208,7 +208,8 @@ pub fn delete_shots(paths: &[String]) -> u32 {
     for p in paths {
         let path = Path::new(p);
         let name = path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-        let is_shot = name.to_ascii_lowercase().ends_with(".png") && name.contains('[') && name.contains(", ") && name.contains('_');
+        let lower = name.to_ascii_lowercase();
+        let is_shot = (lower.ends_with(".png") || lower.ends_with(".jpg")) && name.contains('[') && name.contains(", ") && name.contains('_');
         if is_shot && fs::remove_file(path).is_ok() {
             n += 1;
         }

@@ -5,6 +5,7 @@
   import { t as _ } from '../i18n/index.svelte';
   import { deleteImage, inTauri, listFiles, readImage, type FileEntry } from '../eft/native';
   import { eft } from '../stores/eft.svelte';
+  import { parseScreenshotName } from '../eft/logParse';
   import { STAT_FIELDS, type PlayerStats } from './parse';
   import { stats } from './stats.svelte';
 
@@ -22,7 +23,7 @@
       try {
         const files = [...(await listFiles(dir, 'png', since)), ...(await listFiles(dir, 'jpg', since))].filter((f) => f.modified_ms >= since);
         // Position pins (in raid) carry coordinates in the name; skip those.
-        const f = files.filter((x) => !/\[.*,.*\]/.test(x.name) && !tried.has(x.path)).sort((a, b) => b.modified_ms - a.modified_ms)[0];
+        const f = files.filter((x) => !parseScreenshotName(x.name) && !tried.has(x.path)).sort((a, b) => b.modified_ms - a.modified_ms)[0];
         if (f && phase === 'wait') void read(f, dir);
       } catch (e) {
         err = e instanceof Error ? e.message : String(e);

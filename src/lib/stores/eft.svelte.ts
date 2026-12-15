@@ -7,7 +7,7 @@ import type { GameMode, Pos } from '../api/types';
 import { app } from './app.svelte';
 import { settings } from './settings.svelte';
 import { readJson, writeJson } from './persist';
-import { NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
+import { MAP_ALIASES, NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
 import { deleteShots, eftPaths, inTauri, listFiles, pathExists, readLog, type EftPaths } from '../eft/native';
 
 export interface Pin {
@@ -137,9 +137,13 @@ class EftStore {
   }
 
   mapFromNameId(nameId: string): string | null {
-    const lower = nameId.toLowerCase();
-    const m = app.data?.maps.find((x) => x.nameId?.toLowerCase() === lower);
-    return m?.normalizedName ?? NAME_ID[lower] ?? null;
+    const lower = nameId.toLowerCase().trim();
+    const flat = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // Game id ("bigmap") from PVP logs, or the map's name ("Woods") from PVE transit lines.
+    const m =
+      app.data?.maps.find((x) => x.nameId?.toLowerCase() === lower) ??
+      app.data?.maps.find((x) => flat(x.name) === flat(lower) || flat(x.normalizedName) === flat(lower));
+    return m?.normalizedName ?? NAME_ID[lower] ?? NAME_ID[flat(lower)] ?? MAP_ALIASES[flat(lower)] ?? null;
   }
 
   async readLogs(initial: boolean) {
@@ -265,7 +269,7 @@ class EftStore {
     try {
       this.shotsExist = await pathExists(this.screenshotsPath);
       if (!this.shotsExist) return;
-      const files = await listFiles(this.screenshotsPath, 'png', this.#shotsSince);
+      const files = [...(await listFiles(this.screenshotsPath, 'png', this.#shotsSince)), ...(await listFiles(this.screenshotsPath, 'jpg', this.#shotsSince))];
       for (const f of files.sort((a, b) => a.modified_ms - b.modified_ms)) {
         if (this.#seenShots.has(f.name)) continue;
         this.#seenShots.add(f.name);

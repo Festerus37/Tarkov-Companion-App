@@ -36,6 +36,13 @@ function eventFor(ts: string, message: string, json: string | null): LogEvent | 
     const loc = /Location: ([^,\s]+)/.exec(message);
     if (loc) return { ts, kind: 'raid', mapNameId: loc[1] };
   }
+  // PVE (local raids) has no NetworkGameCreate line. Its map shows up as
+  // "[Transit] Flag:Common, RaidId:..., Count:0, Locations:Woods ->"; after a
+  // transit the chain grows ("Woods -> Customs ->") and the last one is current.
+  if (message.includes('[Transit]') && message.includes('Locations:')) {
+    const chain = (/Locations:(.*)$/.exec(message)?.[1] ?? '').split('->').map((x) => x.trim()).filter(Boolean);
+    if (chain.length) return { ts, kind: 'raid', mapNameId: chain[chain.length - 1] };
+  }
   if (message.includes('Got notification | UserMatchOver')) return { ts, kind: 'raid-end' };
   return null;
 }
@@ -105,17 +112,38 @@ export interface ShotPos {
   yaw: number;
 }
 
-/** "2026-12-13[14-05]_123.45, 6.78, -90.12_0.0, 0.70711, 0.0, 0.70711 (0).png" */
+/** "2026-12-13[14-05]_123.45, 6.78, -90.12_0.0, 0.70711, 0.0, 0.70711_12.34 (0).png".
+ *  The game prints numbers in the PC's locale, so on Slovak/German/... Windows
+ *  the decimals are commas: "123,45, 6,78, -90,12_0, 0,70711, ...". Values are
+ *  always separated by ", " (comma + space) and groups by "_". */
 export function parseScreenshotName(name: string): ShotPos | null {
-  const m = /^\d{4}-\d{2}-\d{2}\[\d{2}-\d{2}\]_?(.+) \(\d+\)\.png$/i.exec(name);
-  if (!m) return null;
-  const n = m[1].match(/-?\d+(?:\.\d+)?/g);
-  if (!n || n.length < 7) return null;
-  const [x, y, z, qx, qy, qz, qw] = n.slice(0, 7).map(Number);
-  if ([x, y, z, qx, qy, qz, qw].some((v) => !Number.isFinite(v))) return null;
+  const m = /^(.+?)(?: \(\d+\))?\.(png|jpe?g)$/i.exec(name);
+  if (!m || !/^\d{4}-\d{2}-\d{2}\[\d{2}-\d{2}\]/.test(m[1])) return null;
+  const groups = m[1].split('_').map((g) => g.split(/,\s+/).map((v) => v.trim().replace(',', '.')));
+  const num = (v: string) => (/^-?\d+(\.\d+)?$/.test(v) ? Number(v) : NaN);
+  const pos = groups.find((g) => g.length === 3 && g.every((v) => !Number.isNaN(num(v))));
+  const rot = groups.find((g) => g.length === 4 && g.every((v) => !Number.isNaN(num(v))));
+  if (!pos || !rot) return null;
+  const [x, y, z] = pos.map(num);
+  const [qx, qy, qz, qw] = rot.map(num);
   const yaw = (Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx * qx + qy * qy)) * 180) / Math.PI;
   return { x, y, z, yaw };
 }
+
+/** Map names as PVE transit lines may print them (squashed lower case). */
+export const MAP_ALIASES: Record<string, string> = {
+  customs: 'customs',
+  factory: 'factory',
+  nightfactory: 'night-factory',
+  streets: 'streets-of-tarkov',
+  streetsoftarkov: 'streets-of-tarkov',
+  lab: 'the-lab',
+  thelab: 'the-lab',
+  reserve: 'reserve',
+  groundzero: 'ground-zero',
+  labyrinth: 'the-labyrinth',
+  thelabyrinth: 'the-labyrinth',
+};
 
 /** In-game location ids ("bigmap") to tarkov.dev normalizedName, for when the data has no nameId. */
 export const NAME_ID: Record<string, string> = {

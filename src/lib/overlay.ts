@@ -110,16 +110,20 @@ export async function toggleOverlay() {
 }
 
 let current = '';
+/** Why the saved hotkey couldn't be registered at start (shown in Settings). */
+export const hotkeyState = { error: '' };
 /** (Re)register the hotkey; '' turns it off. Returns an error text if the OS refused. */
 export async function setOverlayHotkey(accel: string): Promise<string | null> {
   if (!inTauri) return null;
   const gs = await import('@tauri-apps/plugin-global-shortcut');
   try {
-    if (current) await gs.unregister(current);
+    // only one overlay key at a time: drop anything this app registered before
+    await gs.unregisterAll();
   } catch {
-    /* already gone */
+    /* nothing registered */
   }
   current = '';
+  hotkeyState.error = '';
   if (!accel) return null;
   try {
     await gs.register(accel, (e) => {
@@ -128,7 +132,8 @@ export async function setOverlayHotkey(accel: string): Promise<string | null> {
     current = accel;
     return null;
   } catch (err) {
-    return String(err);
+    hotkeyState.error = String(err);
+    return hotkeyState.error;
   }
 }
 

@@ -9,11 +9,11 @@
   import { app } from '../lib/stores/app.svelte';
   import { tour } from '../lib/tour/tourState.svelte';
   import { updater } from '../lib/stores/updater.svelte';
-  import { accelFromEvent, accelLabel, setOverlayHotkey, toggleOverlay } from '../lib/overlay';
+  import { accelFromEvent, accelLabel, hotkeyState, setOverlayHotkey, toggleOverlay } from '../lib/overlay';
 
   // Raid overlay hotkey: click the box, press the key (Esc cancels).
   let capturing = $state(false);
-  let keyErr = $state('');
+  let keyErr = $state(hotkeyState.error);
   async function onKey(e: KeyboardEvent) {
     if (!capturing) return;
     e.preventDefault();

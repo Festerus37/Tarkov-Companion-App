@@ -41,29 +41,11 @@
   {#if step === 'lang'}
     <div class="flags">
       <button class="flag" onclick={() => pick('en')} aria-label="English">
-        <svg viewBox="0 0 60 30">
-          <clipPath id="uk-c"><path d="M0 0v30h60V0z" /></clipPath>
-          <clipPath id="uk-t"><path d="M30 15h30v15zv15H0zH0V0zV0h30z" /></clipPath>
-          <g clip-path="url(#uk-c)">
-            <path d="M0 0v30h60V0z" fill="#012169" />
-            <path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6" />
-            <path d="M0 0l60 30m0-30L0 30" clip-path="url(#uk-t)" stroke="#C8102E" stroke-width="4" />
-            <path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10" />
-            <path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6" />
-          </g>
-        </svg>
+        <img src="/flags/en.png" alt="" />
         <span>English</span>
       </button>
       <button class="flag" onclick={() => pick('sk')} aria-label="Slovenčina">
-        <svg viewBox="0 0 90 60">
-          <rect width="90" height="20" fill="#fff" />
-          <rect y="20" width="90" height="20" fill="#0b4ea2" />
-          <rect y="40" width="90" height="20" fill="#ee1c25" />
-          <!-- coat of arms: red shield, white double cross on blue hills -->
-          <path d="M21 13h24v20c0 8-6 12-12 15-6-3-12-7-12-15z" fill="#ee1c25" stroke="#fff" stroke-width="1.6" />
-          <path d="M31.6 17h2.8v22h-2.8z M27 21.5h12v2.6H27z M28.4 26.5h9.2v2.6h-9.2z" fill="#fff" />
-          <path d="M22.4 39c2-3 4.2-3.6 6-2.4 1.3-2.4 6-2.4 7.2 0 1.8-1.2 4-0.6 6 2.4-2 3.4-5.2 5.6-8.6 7.4-3.4-1.8-6.6-4-8.6-7.4z" fill="#0b4ea2" />
-        </svg>
+        <img src="/flags/sk.png" alt="" />
         <span>Slovenčina</span>
       </button>
     </div>
@@ -85,7 +67,7 @@
         <input bind:value={name} maxlength="32" placeholder={_('In-game name')} />
       </label>
       <div class="side">
-        <span>{_('Side')}</span>
+        <span>{_('Faction')}</span>
         <div class="seg">
           {#each ['USEC', 'BEAR'] as const as f (f)}
             <button class:on={faction === f} onclick={() => (faction = f)}>{f}</button>
@@ -133,7 +115,8 @@
     border-color: var(--accent);
     background: #ffffff08;
   }
-  .flag svg {
+  .flag img {
+    object-fit: cover;
     width: 240px;
     height: 160px;
     border-radius: 4px;

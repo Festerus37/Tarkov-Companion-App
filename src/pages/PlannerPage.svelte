@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LayerIcon from '../lib/map/LayerIcon.svelte';
   import { t as _ } from '../lib/i18n/index.svelte';
   // Raid Planner: tracked quests on one map -> rough route spawn -> objectives -> exfil.
   // Everything lives in the side panel; the route redraws as soon as anything changes.
@@ -537,7 +538,7 @@
         {#if layersOpen}
           <div class="layers">
             {#each LAYERS.filter((l) => EXTRA_IDS.includes(l.id) && (l.id === 'loot-loose' || l.id === 'loot-weapon' || baseMarkers.some((m) => m.layer === l.id))) as l (l.id)}
-              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><i style="background:{l.color}"></i>{_(l.label)}</label>
+              <label class="check"><input type="checkbox" checked={extra.has(l.id)} onchange={() => toggleExtra(l.id)} /><LayerIcon layer={l.id} color={l.color} />{_(l.label)}</label>
             {/each}
           </div>
         {/if}
@@ -702,13 +703,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 0 8px;
     margin-top: 4px;
-  }
-  .layers i {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    display: inline-block;
-    flex: none;
   }
   .small {
     font-size: 0.8rem;

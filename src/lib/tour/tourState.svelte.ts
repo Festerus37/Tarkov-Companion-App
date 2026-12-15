@@ -13,7 +13,7 @@ export interface TourStep {
 }
 
 export const STEPS: TourStep[] = [
-  { target: '[data-tour="tab-quests"]', title: 'Quests', text: 'Every quest for your side and level, with objectives, needed items and guides. Click Quests.', advance: 'click', route: '#/' },
+  { target: '[data-tour="tab-quests"]', title: 'Quests', text: 'Every quest for your faction and level, with objectives, needed items and guides. Click Quests.', advance: 'click', route: '#/' },
   { target: '[data-tour="track"]', title: 'Track a quest', text: 'Track the quests you are doing now. Tracked quests are what the Raid Planner routes you through. Click Track.', advance: 'click' },
   { target: '[data-tour="tab-planner"]', title: 'Raid Planner', text: 'Plans a raid through your tracked quests. Click Raid Planner.', advance: 'click' },
   { target: '[data-tour="loc-customs"]', title: 'Pick a map', text: 'Maps with tracked quests are marked. Click Customs.', advance: 'click' },

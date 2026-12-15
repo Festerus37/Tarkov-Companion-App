@@ -44,6 +44,11 @@
   const toggleMax = async () => (await win()).toggleMaximize();
   const close = async () => (await win()).close();
   const section = $derived(router.route.parts[0] ?? '');
+  // Switching tabs closes the cart / bookmarks / alerts dropdowns.
+  $effect(() => {
+    void section;
+    menu = null;
+  });
 </script>
 
 <header data-tauri-drag-region>

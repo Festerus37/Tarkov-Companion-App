@@ -71,6 +71,10 @@ jobs:
       - run: npm run check
         if: steps.ver.outputs.skip != 'true'
 
+      - name: Check installer template matches Tauri CLI
+        if: steps.ver.outputs.skip != 'true'
+        run: node scripts/check-nsis-template.mjs
+
       - uses: tauri-apps/tauri-action@v0
         if: steps.ver.outputs.skip != 'true'
         env:

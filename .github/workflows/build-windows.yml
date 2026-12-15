@@ -56,6 +56,8 @@ jobs:
 
       - run: npm ci
       - run: npm run check
+      - name: Check installer template matches Tauri CLI
+        run: node scripts/check-nsis-template.mjs
       # Test builds aren't releases: no update signature (the key is only used by release.yml).
       - run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 

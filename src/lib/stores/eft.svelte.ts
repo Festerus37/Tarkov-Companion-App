@@ -131,9 +131,19 @@ class EftStore {
   }
 
   constructor() {
+    // Other windows (raid overlay, quest list) follow the map and my latest ping that the
+    // main window writes. Storage events alone aren't enough: a hidden window can miss
+    // them, so also re-read every 1.5 s (no-op in the main window, values already match).
+    const sync = () => {
+      const map = readJson<string | null>('eft:currentMap', null);
+      if (map !== this.currentMap) this.currentMap = map;
+      const pin = readJson<Pin | null>('eft:myPin', null);
+      if ((pin?.at ?? 0) !== (this.myPin?.at ?? 0)) this.myPin = pin;
+    };
     addEventListener('storage', (e) => {
-      if (e.key === 'eft:currentMap') this.currentMap = e.newValue ? JSON.parse(e.newValue) : null;
+      if (e.key === 'eft:currentMap' || e.key === 'eft:myPin') sync();
     });
+    setInterval(sync, 1500);
   }
 
   mapFromNameId(nameId: string): string | null {

@@ -5,6 +5,7 @@
   import PlannerPage from './PlannerPage.svelte';
   import { overlayRoute } from '../lib/overlay';
   import { app } from '../lib/stores/app.svelte';
+  import { eft } from '../lib/stores/eft.svelte';
   import { readJson, writeJson } from '../lib/stores/persist';
 
   document.documentElement.style.setProperty('--header-h', '24px');
@@ -16,8 +17,18 @@
     document.documentElement.classList.toggle('overlay-nopanel', !panel);
   });
   if (!location.hash.startsWith('#/planner')) location.hash = overlayRoute();
-  addEventListener('storage', (e) => {
-    if (e.key === 'eft:currentMap') location.hash = overlayRoute();
+  // Follow the raid: a new map (PMC or Scav) or a new ping of mine opens the planner there.
+  let lastMap = eft.currentMap;
+  let lastPin = eft.myPin?.at ?? 0;
+  $effect(() => {
+    const map = eft.currentMap;
+    const pin = eft.myPin;
+    const target = pin && pin.at !== lastPin ? pin.map : map !== lastMap ? map : undefined;
+    lastMap = map;
+    lastPin = pin?.at ?? 0;
+    if (target === undefined) return;
+    const want = target ? `#/planner/${target}` : '#/planner';
+    if (!location.hash.startsWith(want)) location.hash = want;
   });
 
   async function hide() {

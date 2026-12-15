@@ -19,11 +19,13 @@ export interface PlayerStats {
   online?: number;
   /** Old saves only (before 1.0 the field list was a guess). */
   deaths?: number;
+  /** Character render cropped from the screenshot (small JPEG data URL). */
+  avatar?: string;
   /** When the screenshot was read (ms). */
   at: number;
 }
 
-export type StatKey = Exclude<keyof PlayerStats, 'at' | 'deaths'>;
+export type StatKey = Exclude<keyof PlayerStats, 'at' | 'deaths' | 'avatar'>;
 
 export interface Word {
   text: string;

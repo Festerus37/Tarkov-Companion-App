@@ -41,6 +41,10 @@
   {#each slots as sl (sl.slot)}
     {@const c = card(sl.member)}
     <div class="pmc" class:empty={!c} style="--c:{sl.hex}">
+      {#if c?.stats?.avatar && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(c.stats.avatar)}
+        <!-- their own character, cut from their weekly stats screenshot -->
+        <img class="photo" src={c.stats.avatar} alt={c.name} />
+      {:else}
       <svg class="fig" viewBox="0 0 100 200" aria-hidden="true">
         <!-- our own silhouette: helmet, plate carrier, rifle -->
         <ellipse cx="50" cy="196" rx="34" ry="4" fill="#000" opacity="0.5" />
@@ -50,6 +54,7 @@
         <path d="M37 101h26l2 46 1 44h-10l-4-60-2 60H40l1-44z" />
         <path d="M18 70l46-16 3 6-46 16z" class="gun" />
       </svg>
+      {/if}
       {#if c}
         <div class="name">{c.name}</div>
         <div class="side">{c.faction && c.faction !== 'Any' ? c.faction : ''}</div>
@@ -103,6 +108,13 @@
     fill: color-mix(in srgb, var(--c) 35%, #14161a);
     stroke: var(--c);
     stroke-width: 1.4;
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 45%, transparent));
+  }
+  .photo {
+    height: 150px;
+    max-width: 70%;
+    object-fit: contain;
+    border-radius: 6px;
     filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 45%, transparent));
   }
   .fig .gun {

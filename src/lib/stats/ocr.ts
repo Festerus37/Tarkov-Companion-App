@@ -43,6 +43,31 @@ export async function readStatsImage(worker: Worker, image: Blob | string, width
   return statsFromCells(values, first);
 }
 
+/** The character render on the left of the Overall screen, as a small JPEG
+ *  data URL (~6 KB) for the squad line-up. The game's UI scales with the
+ *  window height and sits on the left, so the box is in units of height. */
+export async function characterThumb(bytes: ArrayBuffer): Promise<string | undefined> {
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes]));
+    const H = bmp.height;
+    const sx = 0.168 * H, sy = 0.06 * H, sw = (0.405 - 0.168) * H, sh = (0.775 - 0.06) * H;
+    if (sx + sw > bmp.width) return undefined;
+    const outH = 300;
+    const outW = Math.round((sw / sh) * outH);
+    const c = new OffscreenCanvas(outW, outH);
+    c.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, outW, outH);
+    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.72 });
+    return await new Promise<string>((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 export async function ocrStats(bytes: ArrayBuffer): Promise<PlayerStats> {
   const worker = await createWorker('eng', 1, {
     workerPath: '/ocr/worker.min.js',
@@ -54,7 +79,10 @@ export async function ocrStats(bytes: ArrayBuffer): Promise<PlayerStats> {
   });
   try {
     const { blob, width } = await prepare(bytes);
-    return await readStatsImage(worker, blob, width);
+    const stats = await readStatsImage(worker, blob, width);
+    // Only a real stats screen gets a picture (not some random screenshot).
+    if (stats.raids !== undefined) stats.avatar = await characterThumb(bytes);
+    return stats;
   } finally {
     await worker.terminate();
   }

@@ -198,7 +198,7 @@
     input && !waitingArrival
       ? departure
         ? planRoute(input.groups, startPos, [transitExit(departure)], departure.markerId)
-        : planRoute(input.groups, startPos, exits, forcedExitId)
+        : planRoute(input.groups, startPos, forcedExitId ? exits : exits.filter((e) => !e.coop), forcedExitId)
       : null,
   );
   const clusters = $derived(plan ? clusterStops(plan.stops) : []);

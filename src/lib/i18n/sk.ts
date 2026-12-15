@@ -521,4 +521,10 @@ export const SK: Record<string, string> = {
   "Open the Raid Planner on that map when I ping": "Pri pingu otvoriť plánovač raidu na danej mape",
   Confidential: 'Prísne tajné',
   'Establishing connection': 'Nadväzujem spojenie',
+  'Raid overlay': 'Raid overlay',
+  "One key shows the Raid Planner of the current raid in the top-left corner, the same key hides it. Works over the game in Borderless or Windowed mode, not in exclusive Fullscreen. Pick a key the game doesn't use: the game won't receive it.": 'Jedna klávesa zobrazí plánovač aktuálneho raidu v ľavom hornom rohu, tá istá ho skryje. Funguje nad hrou v režime Borderless alebo Windowed, nie v exkluzívnom Fullscreen. Vyber klávesu, ktorú hra nepoužíva: hra ju nedostane.',
+  'Press a key…': 'Stlač klávesu…',
+  'Show / hide now': 'Zobraziť / skryť teraz',
+  'Windows refused that key (another app may use it):': 'Windows túto klávesu odmietol (možno ju používa iná aplikácia):',
+  'Hide': 'Skryť',
 };

@@ -9,6 +9,26 @@
   import { app } from '../lib/stores/app.svelte';
   import { tour } from '../lib/tour/tourState.svelte';
   import { updater } from '../lib/stores/updater.svelte';
+  import { accelFromEvent, accelLabel, setOverlayHotkey, toggleOverlay } from '../lib/overlay';
+
+  // Raid overlay hotkey: click the box, press the key (Esc cancels).
+  let capturing = $state(false);
+  let keyErr = $state('');
+  async function onKey(e: KeyboardEvent) {
+    if (!capturing) return;
+    e.preventDefault();
+    if (e.key === 'Escape') return void (capturing = false);
+    const a = accelFromEvent(e);
+    if (!a) return;
+    capturing = false;
+    keyErr = (await setOverlayHotkey(a)) ?? '';
+    if (!keyErr) settings.set('overlayKey', a);
+  }
+  async function clearKey() {
+    await setOverlayHotkey('');
+    settings.set('overlayKey', '');
+    keyErr = '';
+  }
   function setLang(l: Lang) {
     if (l === i18n.lang) return;
     i18n.set(l);
@@ -116,6 +136,19 @@
       />
       {#if deleted !== null}<span class="muted small">{_('Deleted')} {deleted}.</span>{/if}
     </div>
+  </section>
+
+  <section>
+    <h2>{_('Raid overlay')}</h2>
+    <p class="muted small">{_('One key shows the Raid Planner of the current raid in the top-left corner, the same key hides it. Works over the game in Borderless or Windowed mode, not in exclusive Fullscreen. Pick a key the game doesn\'t use: the game won\'t receive it.')}</p>
+    <div class="folder">
+      <button class="keybox" class:on={capturing} onclick={() => ((capturing = true), (keyErr = ''))} onkeydown={onKey} onblur={() => (capturing = false)}>
+        {capturing ? _('Press a key…') : settings.s.overlayKey ? accelLabel(settings.s.overlayKey) : _('Not set')}
+      </button>
+      {#if settings.s.overlayKey}<button class="link" onclick={clearKey}>{_('Remove')}</button>{/if}
+      <button onclick={() => toggleOverlay()} disabled={!inTauri}>{_('Show / hide now')}</button>
+    </div>
+    {#if keyErr}<p class="bad small">{_('Windows refused that key (another app may use it):')} {keyErr}</p>{/if}
   </section>
 </div>
 
@@ -227,5 +260,14 @@
   }
   .bad {
     color: var(--bad);
+  }
+  .keybox {
+    min-width: 140px;
+    font-family: ui-monospace, monospace;
+    letter-spacing: 0.05em;
+  }
+  .keybox.on {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 </style>

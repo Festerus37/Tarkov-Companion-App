@@ -17,6 +17,9 @@
   import { eft } from './lib/stores/eft.svelte';
   import MiniPage from './pages/MiniPage.svelte';
   import { isMiniWindow } from './lib/mini';
+  import { isOverlayWindow, setOverlayHotkey } from './lib/overlay';
+  import OverlayPage from './pages/OverlayPage.svelte';
+  import { settings } from './lib/stores/settings.svelte';
   import Onboarding from './lib/components/Onboarding.svelte';
   import Tour from './lib/tour/Tour.svelte';
   import { readJson, writeJson } from './lib/stores/persist';
@@ -30,12 +33,18 @@
 
   // The always-on-top mini window only shows objectives; syncing and log
   // reading run once, in the main window.
-  const mini = isMiniWindow();
+  // The raid overlay (hotkey, top-left planner) is a second window too: it only
+  // pulls the squad for pins and follows the raid map the main window writes.
+  const overlay = isOverlayWindow();
+  const mini = isMiniWindow() || overlay;
   void app.load();
   if (!mini) {
     squad.start();
     void eft.start();
     void updater.start();
+    if (settings.s.overlayKey) void setOverlayHotkey(settings.s.overlayKey);
+  } else if (overlay) {
+    squad.start();
   }
 
   // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
@@ -80,7 +89,9 @@
   });
 </script>
 
-{#if mini}
+{#if overlay}
+  <OverlayPage />
+{:else if mini}
   <MiniPage />
 {:else}
 <Header />

@@ -19,6 +19,8 @@ export interface Settings {
   deletePinShots: boolean;
   /** A new ping of mine opens the Raid Planner on that map. */
   pingOpensPlanner: boolean;
+  /** Global hotkey that shows/hides the raid overlay ('' = off), e.g. "Ctrl+KeyO". */
+  overlayKey: string;
 }
 
 const DEFAULTS: Settings = {
@@ -31,6 +33,7 @@ const DEFAULTS: Settings = {
   screenshotPins: true,
   deletePinShots: false,
   pingOpensPlanner: true,
+  overlayKey: '',
 };
 
 class SettingsStore {

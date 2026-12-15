@@ -51,6 +51,12 @@
   function onKey(ev: KeyboardEvent) {
     if (ev.key === 'Escape' && open) router.go(closeHref);
   }
+  // Wall pictures: the bigger poster, except where it's noisy when blown up (then the portrait).
+  const PORTRAIT_ON_WALL = new Set(['Kaban', 'Kollontay', 'Partisan', 'Partizan']);
+  const wallPic = (e: { name: string; poster?: string; portrait?: string }) =>
+    PORTRAIT_ON_WALL.has(e.name) ? (e.portrait ?? e.poster) : (e.poster ?? e.portrait);
+  // Posters where the boss isn't in the middle.
+  const WALL_POS: Record<string, string> = { Killa: '78% 15%', Sanitar: '12% 15%' };
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -74,10 +80,11 @@
       <a class="dossier" class:sel={open?.name === e.name} href={cardHref(e)} style="rotate:{tilt(i)}deg">
         <i class="tape l"></i><i class="tape r"></i>
         <div class="photo">
-          {#if e.poster || e.portrait}
+          {#if wallPic(e)}
             <!-- the poster is the sharper picture; the small portrait is the fallback -->
             <img
-              src={e.poster ?? e.portrait}
+              src={wallPic(e)}
+              style:object-position={WALL_POS[e.name]}
               alt=""
               loading="lazy"
               referrerpolicy="no-referrer"

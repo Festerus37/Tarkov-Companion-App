@@ -520,5 +520,5 @@ export const SK: Record<string, string> = {
   "Bookmark this item": "Uložiť tento predmet do záložiek",
   "Open the Raid Planner on that map when I ping": "Pri pingu otvoriť plánovač raidu na danej mape",
   Confidential: 'Prísne tajné',
-  'On the way to Tarkov': 'Na ceste do Tarkova',
+  'Establishing connection': 'Nadväzujem spojenie',
 };

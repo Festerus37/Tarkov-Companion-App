@@ -90,7 +90,7 @@
         </header>
         <div class="stamp" aria-hidden="true">
           <b>{_('Confidential')}</b>
-          <span>{_('On the way to Tarkov')}</span>
+          <span>{_('Establishing connection')}</span>
         </div>
       {/if}
     </div>

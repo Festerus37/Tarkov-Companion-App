@@ -21,7 +21,14 @@
   let map = $state('');
   let kappaOnly = $state(false);
 
-  const traders = $derived([...new Set((app.data?.tasks ?? []).map((t) => t.trader.name))].sort());
+  // Traders in the game's own order (as on the Traders screen), unknown ones after, A–Z.
+  const TRADER_ORDER = ['Prapor', 'Therapist', 'Fence', 'Skier', 'Peacekeeper', 'Mechanic', 'Ragman', 'Jaeger', 'Ref', 'Lightkeeper', 'BTR Driver'];
+  const traderRank = (n: string) => {
+    const i = TRADER_ORDER.indexOf(n);
+    return i < 0 ? TRADER_ORDER.length : i;
+  };
+  const byTrader = (a: string, b: string) => traderRank(a) - traderRank(b) || a.localeCompare(b);
+  const traders = $derived([...new Set((app.data?.tasks ?? []).map((t) => t.trader.name))].sort(byTrader));
   const maps = $derived(
     [...new Map((app.data?.maps ?? []).map((m) => [m.normalizedName, m.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])),
   );
@@ -41,7 +48,7 @@
         if (s && !t.name.toLowerCase().includes(s)) return false;
         return true;
       })
-      .sort((a, b) => (a.minPlayerLevel ?? 0) - (b.minPlayerLevel ?? 0) || a.name.localeCompare(b.name));
+      .sort((a, b) => byTrader(a.trader.name, b.trader.name) || a.name.localeCompare(b.name));
   });
 
   /** "LL2" for the quest's own trader, "Prapor LL2" when another trader's loyalty is needed. */
@@ -92,7 +99,7 @@
 
     <table>
       <thead>
-        <tr><th>{_('Quest')}</th><th>{_('Trader')}</th><th title={_('Trader loyalty level needed to get the quest')}>{_('Loyalty')}</th><th>{_('Maps')}</th><th>{_('Lvl')}</th><th>{_('Status')}</th>{#if squad.session}<th>{_('Squad')}</th>{/if}<th></th></tr>
+        <tr><th>{_('Quest')}</th><th>{_('Trader')}</th><th title={_('Trader loyalty level needed to get the quest')}>{_('Loyalty')}</th><th>{_('Maps')}</th><th>{_('Status')}</th>{#if squad.session}<th>{_('Squad')}</th>{/if}<th></th></tr>
       </thead>
       <tbody>
         {#each filtered as t (t.id)}
@@ -106,7 +113,6 @@
             <td class="muted">{t.trader.name}</td>
             <td class="muted">{loyalty(t) || '–'}</td>
             <td class="muted">{questMaps(t).map((m) => app.mapsByName.get(m)?.name ?? m).join(', ') || 'Any'}</td>
-            <td class="muted">{t.minPlayerLevel ?? ''}</td>
             <td>{#if STATUS_LABEL[st]}<span class="tag {STATUS_TAG[st]}">{_(STATUS_LABEL[st])}</span>{/if}</td>
             {#if squad.session}
               <td class="dots">

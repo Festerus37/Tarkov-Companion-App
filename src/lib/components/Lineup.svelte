@@ -60,8 +60,8 @@
       {#if c}<div class="shade"></div>{/if}
       {#if c}
         <header>
-          <div class="name">{c.name}</div>
           <div class="side">{c.faction && c.faction !== 'Any' ? c.faction : ''}</div>
+          <div class="name" title={c.name}>{c.name}</div>
           <div class="lvl"><b>{c.level || '–'}</b><span>{_('Level')}</span>{#if c.prestige}<i title={_('Prestige')}>P{c.prestige}</i>{/if}</div>
         </header>
         <div class="info">
@@ -160,8 +160,8 @@
     left: 0;
     width: 100%;
     /* whole character from helmet to boots, a bit below the name, edges faded into the card */
-    top: 9%;
-    height: 91%;
+    top: 2.5%;
+    height: 97.5%;
     object-fit: contain;
     object-position: 50% 100%;
     --fade: linear-gradient(90deg, #0000, #000 16%, #000 84%, #0000), linear-gradient(180deg, #0000, #000 10%);
@@ -198,12 +198,20 @@
     position: relative;
     padding: 12px 14px;
   }
+  /* faction top left, name centred, level top right */
   header {
-    text-align: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr);
+    align-items: center;
+    align-items: start;
+    gap: 4px;
+    padding-bottom: 0;
   }
   .name {
-    font-size: clamp(1.1rem, 8cqw, 2rem);
+    font-size: clamp(1.25rem, 9.5cqw, 2.4rem);
     font-weight: 800;
+    text-align: center;
+    line-height: 1.1;
     letter-spacing: 0.05em;
     color: var(--c);
     text-shadow: 0 1px 6px #000;
@@ -213,19 +221,22 @@
   }
   .side {
     font-size: clamp(0.65rem, 4cqw, 0.95rem);
-    letter-spacing: 0.25em;
+    letter-spacing: 0.2em;
+    font-weight: 700;
+    padding-top: 0.6em;
     color: #ddd;
-    min-height: 1em;
+    text-shadow: 0 1px 4px #000;
   }
   .lvl {
     display: flex;
-    justify-content: center;
+    justify-content: flex-end;
     align-items: baseline;
-    gap: 5px;
-    margin-top: 2px;
+    flex-wrap: wrap;
+    column-gap: 4px;
   }
   .lvl b {
-    font-size: clamp(1.5rem, 11cqw, 2.7rem);
+    font-size: clamp(1.3rem, 9.5cqw, 2.4rem);
+    line-height: 1;
     text-shadow: 0 1px 6px #000;
   }
   .lvl span {

@@ -254,16 +254,23 @@
     border-color: #6a2b2a;
   }
   /* Compact roster under the line-up: one short line per slot. */
+  /* One row under each card, exactly as wide as the card (same sizing as Lineup.svelte). */
   .members {
+    container-type: inline-size;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    column-gap: 12px;
+    --h: clamp(380px, calc(100vh - 270px), 880px);
   }
   .member {
+    width: min(calc(var(--h) * 0.46), calc((100cqw - 48px) / 5));
+    min-width: 0;
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 5px 10px;
+    gap: 4px 8px;
+    padding: 5px 8px;
     font-size: 0.88rem;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -288,6 +295,7 @@
   }
   .who {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;

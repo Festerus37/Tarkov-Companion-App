@@ -69,7 +69,8 @@ class EftStore {
   lastRead = $state<number | null>(null);
   /** Map of the raid you're in (normalizedName), from the logs. */
   currentMap = $state<string | null>(readJson('eft:currentMap', null));
-  myPin = $state<Pin | null>(null);
+  /** Last ping; stays (also across restarts) until the next one. */
+  myPin = $state<Pin | null>(readJson<Pin | null>('eft:myPin', null));
   /** Screenshots that became pins (only these are ever deleted). */
   pinShots = $state<string[]>(readJson('eft:pinShots', []));
 
@@ -278,6 +279,7 @@ class EftStore {
           ahead: { x: p.x + Math.sin(rad) * 5, y: p.y, z: p.z + Math.cos(rad) * 5 },
           at: Date.now(),
         };
+        writeJson('eft:myPin', this.myPin);
         if (settings.s.deletePinShots) {
           // Give the game a moment to finish writing the file.
           setTimeout(() => void deleteShots([f.path]).catch(() => {}), 10_000);

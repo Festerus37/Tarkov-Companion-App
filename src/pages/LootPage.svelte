@@ -12,7 +12,7 @@
   import SquadLegend from '../lib/components/SquadLegend.svelte';
   import { fleaFee } from '../lib/fleaFee';
   import { app, isHiddenMap } from '../lib/stores/app.svelte';
-  import { cart } from '../lib/stores/bookmarks.svelte';
+  import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { hideoutNeeds } from '../lib/stores/hideout.svelte';
   import { loot } from '../lib/stores/loot.svelte';
   import { href, router } from '../lib/stores/router.svelte';
@@ -171,6 +171,22 @@
   // ---- item panel ----
   const itemId = $derived(router.route.parts[1]);
   const item = $derived(itemId ? loot.byId.get(itemId) : undefined);
+
+  // ---- bookmarks: the current list view (section, category, filters), or one item ----
+  const listRoute = $derived(`#/loot${keepQuery}`);
+  const listMark = $derived(bookmarks.list.find((b) => b.kind === 'Loot' && b.route === listRoute));
+  function bookmarkList() {
+    if (listMark) return bookmarks.remove(listMark.id);
+    const secName = { all: 'All items', flea: 'Flea', fir: 'FIR', misc: 'Misc' }[sec];
+    const bits = [catId ? loot.catName.get(catId) : '', search ? `"${search}"` : '', need === 'quests' ? 'needed for quests' : need === 'hideout' ? 'needed for hideout' : need ? 'needed by squadmate' : ''].filter(Boolean);
+    bookmarks.add({ kind: 'Loot', group: secName, label: bits.join(' · ') || secName, route: listRoute });
+  }
+  const itemRoute = $derived(itemId ? `#/loot/${itemId}` : '');
+  const itemMark = $derived(itemRoute ? bookmarks.list.find((b) => b.kind === 'Loot' && b.route === itemRoute) : undefined);
+  function bookmarkItem(it: LootItem) {
+    if (itemMark) return bookmarks.remove(itemMark.id);
+    bookmarks.add({ kind: 'Loot', group: 'Items', label: it.name, route: itemRoute });
+  }
   const itemNeeders = $derived(item ? needers(item.id) : []);
   const fee = $derived(item && !item.noFlea && (item.lastLow ?? item.avg24h) ? fleaFee(item.basePrice, (item.lastLow ?? item.avg24h)!) : 0);
   const fleaNet = $derived(item ? (item.lastLow ?? item.avg24h ?? 0) - fee : 0);
@@ -294,6 +310,7 @@
       <span class="muted small">{catId ? loot.catName.get(catId) + ' · ' : ''}{list.length} {_('items')}{loot.savedAt ? ` · prices ${new Date(loot.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
       <span class="grow"></span>
       <SquadLegend />
+      <button class="star" class:on={!!listMark} title={listMark ? _('Remove bookmark') : _('Bookmark this view with current filters')} onclick={bookmarkList}>{listMark ? '★' : '☆'}</button>
     </div>
     {#if objFilter}
       <div class="objchip">
@@ -342,6 +359,7 @@
           <h2>{item.name}</h2>
           <p class="muted small">{item.categories.map((c) => loot.catName.get(c)).filter(Boolean).join(' · ')} · {item.width}×{item.height}</p>
           <button onclick={() => addToCart(item)}>{_('+ Cart')}</button>
+          <button class="star" class:on={!!itemMark} title={itemMark ? _('Remove bookmark') : _('Bookmark this item')} onclick={() => bookmarkItem(item)}>{itemMark ? '★' : '☆'}</button>
           {#if itemNeeders.length}
             <div class="who">{#each itemNeeders as n (n.id)}<span style="--c:{n.color}" title={needTitle(n)}><i></i>{n.name}</span>{/each}</div>
           {/if}
@@ -817,5 +835,14 @@
   }
   .small {
     font-size: 0.8rem;
+  }
+  .star {
+    font-size: 1.05rem;
+    line-height: 1;
+    padding: 4px 9px;
+  }
+  .star.on {
+    color: var(--accent);
+    border-color: var(--accent);
   }
 </style>

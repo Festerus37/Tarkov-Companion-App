@@ -516,4 +516,6 @@ export const SK: Record<string, string> = {
   "Update to": "Aktualizovať na",
   "Check for updates": "Skontrolovať aktualizácie",
   "Up to date": "Aktuálna verzia",
+  "Bookmark this view with current filters": "Uložiť toto zobrazenie s aktuálnymi filtrami",
+  "Bookmark this item": "Uložiť tento predmet do záložiek",
 };

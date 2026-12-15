@@ -28,6 +28,8 @@
   const closeHref = $derived(href('enemies') + (mapFilter ? `?map=${mapFilter}` : ''));
 
   let wiki = $state<WikiBoss | null>(null);
+  // Some bosses only have a portrait-shaped picture: show it whole on a blurred copy.
+  let tallPoster = $state(false);
   let wikiErr = $state<string | null>(null);
   $effect(() => {
     const e = open;
@@ -108,7 +110,21 @@
         <a class="x" href={closeHref} title={_('Close (Esc)')}>✕</a>
       </header>
       {#if open.poster || open.portrait}
-        <img class="poster" src={open.poster ?? open.portrait} alt="" referrerpolicy="no-referrer" />
+        {#key open.poster ?? open.portrait}
+          <div class="poster-box" class:tall={tallPoster}>
+            {#if tallPoster}<img class="poster-bg" src={open.poster ?? open.portrait} alt="" referrerpolicy="no-referrer" />{/if}
+            <img
+              class="poster"
+              src={open.poster ?? open.portrait}
+              alt=""
+              referrerpolicy="no-referrer"
+              onload={(e) => {
+                const i = e.currentTarget as HTMLImageElement;
+                tallPoster = i.naturalHeight > i.naturalWidth * 0.8;
+              }}
+            />
+          </div>
+        {/key}
       {/if}
       <div class="top">
       {#if wiki?.photo}
@@ -397,14 +413,35 @@
     font-size: 1.1rem;
     padding: 2px 6px;
   }
+  .poster-box {
+    position: relative;
+    margin: 10px 0;
+    border: 1px solid #3a3a32;
+    overflow: hidden;
+  }
   .poster {
+    position: relative;
     display: block;
     width: 100%;
     max-height: 300px;
     object-fit: cover;
     object-position: 50% 20%;
-    margin: 10px 0;
-    border: 1px solid #3a3a32;
+  }
+  .poster-box.tall {
+    height: 300px;
+  }
+  .poster-box.tall .poster {
+    height: 100%;
+    max-height: none;
+    object-fit: contain;
+  }
+  .poster-bg {
+    position: absolute;
+    inset: -20px;
+    width: calc(100% + 40px);
+    height: calc(100% + 40px);
+    object-fit: cover;
+    filter: blur(18px) brightness(0.45);
   }
   .facts div {
     display: flex;

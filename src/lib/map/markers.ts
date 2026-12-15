@@ -417,7 +417,7 @@ export function pinMarkers(pins: { id: string; name: string; color: string; pin:
       ahead: p.pin.ahead,
       color: p.color,
       title: p.name,
-      subtitle: mins < 1 ? 'just now' : `${mins} min ago`,
+      subtitle: mins < 1 ? 'just now' : mins < 90 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`,
       label: p.name,
       anyFloor: true,
     };

@@ -397,16 +397,15 @@ export function questNeededBy(taskId: string): { color: string; name: string; me
 export const posTuple = (p: Pos): [number, number, number] => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10];
 export const tuplePos = (t: [number, number, number]): Pos => ({ x: t[0], y: t[1], z: t[2] });
 
-/** Fresh "you are here" pins on a map: mine and squadmates', newest first. */
-export const PIN_MAX_AGE = 45 * 60_000;
+/** Latest "you are here" pin of me and each squadmate on a map. A pin stays
+ *  until that player pings again (Tomas: no expiry). */
 export function pinsOn(mapNormalized: string): { id: string; name: string; color: string; pin: Pin; me: boolean }[] {
-  const now = Date.now();
   const out: { id: string; name: string; color: string; pin: Pin; me: boolean }[] = [];
   const mine = eft.myPin;
-  if (mine && mine.map === mapNormalized && now - mine.at < PIN_MAX_AGE) out.push({ id: 'me', name: app.progress.name || 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
+  if (mine && mine.map === mapNormalized) out.push({ id: 'me', name: app.progress.name || 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
   for (const m of squad.others) {
     const p = m.data?.pin;
-    if (p && p.map === mapNormalized && now - p.at < PIN_MAX_AGE) out.push({ id: m.id, name: m.name, color: m.color, pin: p, me: false });
+    if (p && p.map === mapNormalized) out.push({ id: m.id, name: m.name, color: m.color, pin: p, me: false });
   }
   return out;
 }

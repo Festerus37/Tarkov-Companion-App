@@ -155,7 +155,7 @@
 </script>
 
 {#if !gameMap}
-  <div class="scroll-page">
+  <div class="scroll-page art" style="--art: url(/maps/shoreline.jpg)">
     <h1>{_('Maps')}</h1>
     <MapPicker maps={pickable} href={(m) => href('maps', m.normalizedName)} />
   </div>

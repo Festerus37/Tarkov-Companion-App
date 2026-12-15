@@ -214,7 +214,8 @@
   }
   .wall {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    /* at most six dossiers per row; they grow with the window instead */
+    grid-template-columns: repeat(auto-fill, minmax(max(210px, calc((100% - 5 * 26px) / 6)), 1fr));
     gap: 34px 26px;
     padding: 10px 6px;
   }

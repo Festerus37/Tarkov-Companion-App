@@ -68,7 +68,7 @@
   });
 </script>
 
-<div class="scroll-page squad" class:wide={!!squad.session}>
+<div class="scroll-page squad art" class:wide={!!squad.session} style="--art: url(/maps/woods.jpg)">
   {#if !squad.session}
     <h1>{_('Squad')}</h1>
     <div class="cards">

@@ -57,7 +57,7 @@
   const time = (s: number) => (s >= 3600 ? `${Math.round(s / 360) / 10} h` : s >= 60 ? `${Math.round(s / 60)} min` : s ? `${s} s` : '');
 </script>
 
-<div class="hideout">
+<div class="hideout art" style="--art: url(/maps/reserve.jpg)">
   <div class="bar">
     <button disabled={!ready.length} onclick={allReadyToCart} title={_('Adds the items of every upgrade you can start now')}>{_('+ Cart: all')} {ready.length} {_('ready upgrades')}</button>
     <span class="muted small">{totalNeeded} {_('different items still needed')}</span>

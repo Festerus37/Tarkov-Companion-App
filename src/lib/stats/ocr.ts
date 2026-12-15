@@ -51,7 +51,7 @@ export async function characterThumb(bytes: ArrayBuffer): Promise<string | undef
   try {
     const bmp = await createImageBitmap(new Blob([bytes]));
     const H = bmp.height;
-    const sx = 0.014 * H, sy = 0.045 * H, sw = (0.581 - 0.014) * H, sh = (0.765 - 0.045) * H;
+    const sx = 0.004 * H, sy = 0.045 * H, sw = (0.581 - 0.004) * H, sh = (0.765 - 0.045) * H;
     if (sx + sw > bmp.width) return undefined;
     const outH = Math.min(640, Math.round(sh));
     const outW = Math.round((sw / sh) * outH);

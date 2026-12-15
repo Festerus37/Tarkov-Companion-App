@@ -179,7 +179,7 @@
     height: 100%;
     /* fills the card above the stats; the right edge (game's own stats, under the name) gives way first */
     object-fit: cover;
-    object-position: 25% 0;
+    object-position: 0 0;
     -webkit-mask-image: linear-gradient(180deg, #000 82%, #0000);
     mask-image: linear-gradient(180deg, #000 82%, #0000);
   }
@@ -199,7 +199,7 @@
     max-height: 70%;
     writing-mode: vertical-rl;
     rotate: 180deg;
-    font-size: clamp(1.4rem, 12cqw, 3rem);
+    font-size: clamp(1.65rem, 14cqw, 3.5rem);
     font-weight: 800;
     letter-spacing: 0.14em;
     line-height: 1;

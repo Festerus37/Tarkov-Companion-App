@@ -126,3 +126,22 @@ h3 {
   background: #33352f;
   border-radius: 5px;
 }
+
+/* Page background art (Squad, Maps, Hideout): one of Tomas's raid screens, dimmed
+   further than the home page so it stays behind the content. Set --art per page. */
+.art {
+  position: relative;
+}
+.art::before {
+  content: '';
+  position: fixed;
+  inset: var(--header-h) 0 0 0;
+  background:
+    radial-gradient(ellipse at 70% 15%, rgba(14, 15, 16, 0.55) 0%, rgba(14, 15, 16, 0.86) 65%, rgba(14, 15, 16, 0.95) 100%),
+    var(--art) center / cover no-repeat;
+  filter: saturate(0.8);
+  pointer-events: none;
+}
+.art > * {
+  position: relative;
+}

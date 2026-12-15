@@ -136,9 +136,13 @@ h3 {
   content: '';
   position: fixed;
   inset: var(--header-h) 0 0 0;
-  background:
+  /* --art may list several pictures: the first that loads covers the ones after it */
+  background-image:
     radial-gradient(ellipse at 70% 15%, rgba(14, 15, 16, 0.55) 0%, rgba(14, 15, 16, 0.86) 65%, rgba(14, 15, 16, 0.95) 100%),
-    var(--art) center / cover no-repeat;
+    var(--art);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
   filter: saturate(0.8);
   pointer-events: none;
 }

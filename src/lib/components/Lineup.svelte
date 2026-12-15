@@ -199,7 +199,7 @@
     max-height: 70%;
     writing-mode: vertical-rl;
     rotate: 180deg;
-    font-size: clamp(1.65rem, 14cqw, 3.5rem);
+    font-size: clamp(1.85rem, 15.5cqw, 3.9rem);
     font-weight: 800;
     letter-spacing: 0.14em;
     line-height: 1;

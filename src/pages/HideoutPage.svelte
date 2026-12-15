@@ -1,4 +1,7 @@
 <script lang="ts">
+  // Background: a hideout picture from the Escape from Tarkov Wiki (CC BY-SA, loaded at runtime,
+  // like the home tiles); Reserve underneath shows if it can't load.
+  const HIDEOUT_ART = 'https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/2/22/Hideout_Showcase_16.png/revision/latest/scale-to-width-down/1600';
   import { t as _ } from '../lib/i18n/index.svelte';
   // Hideout: one column per station, every level with its requirements.
   // Built levels are ticked by hand (per game mode); unbuilt requirements feed
@@ -57,7 +60,7 @@
   const time = (s: number) => (s >= 3600 ? `${Math.round(s / 360) / 10} h` : s >= 60 ? `${Math.round(s / 60)} min` : s ? `${s} s` : '');
 </script>
 
-<div class="hideout art" style="--art: url(/maps/reserve.jpg)">
+<div class="hideout art" style="--art: url({HIDEOUT_ART}), url(/maps/reserve.jpg)">
   <div class="bar">
     <button disabled={!ready.length} onclick={allReadyToCart} title={_('Adds the items of every upgrade you can start now')}>{_('+ Cart: all')} {ready.length} {_('ready upgrades')}</button>
     <span class="muted small">{totalNeeded} {_('different items still needed')}</span>

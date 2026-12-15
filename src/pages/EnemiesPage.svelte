@@ -74,7 +74,19 @@
       <a class="dossier" class:sel={open?.name === e.name} href={cardHref(e)} style="rotate:{tilt(i)}deg">
         <i class="tape l"></i><i class="tape r"></i>
         <div class="photo">
-          {#if e.portrait}<img src={e.portrait} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<div class="nophoto">?</div>{/if}
+          {#if e.poster || e.portrait}
+            <!-- the poster is the sharper picture; the small portrait is the fallback -->
+            <img
+              src={e.poster ?? e.portrait}
+              alt=""
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              onerror={(ev) => {
+                const img = ev.currentTarget as HTMLImageElement;
+                if (e.portrait && img.src !== e.portrait) img.src = e.portrait;
+              }}
+            />
+          {:else}<div class="nophoto">?</div>{/if}
           <span class="stamp" class:x={e.threat >= 5}>{stamp(e)}</span>
         </div>
         <div class="file">
@@ -214,8 +226,8 @@
   }
   .wall {
     display: grid;
-    /* at most six dossiers per row; they grow with the window instead */
-    grid-template-columns: repeat(auto-fill, minmax(max(210px, calc((100% - 5 * 26px) / 6)), 1fr));
+    /* at most seven dossiers per row; they grow with the window instead */
+    grid-template-columns: repeat(auto-fill, minmax(max(210px, calc((100% - 6 * 26px) / 7)), 1fr));
     gap: 34px 26px;
     padding: 10px 6px;
   }
@@ -265,7 +277,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 50% 20%;
+    object-position: 50% 15%;
     filter: grayscale(0.35) contrast(1.08) sepia(0.15);
   }
   .nophoto {

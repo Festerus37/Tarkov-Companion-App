@@ -6,6 +6,7 @@
   import { overlayRoute } from '../lib/overlay';
   import { app } from '../lib/stores/app.svelte';
   import { eft } from '../lib/stores/eft.svelte';
+  import { squad } from '../lib/stores/squad.svelte';
   import { readJson, writeJson } from '../lib/stores/persist';
 
   document.documentElement.style.setProperty('--header-h', '24px');
@@ -16,19 +17,59 @@
     writeJson('overlay:panel', panel);
     document.documentElement.classList.toggle('overlay-nopanel', !panel);
   });
-  if (!location.hash.startsWith('#/planner')) location.hash = overlayRoute();
-  // Follow the raid: a new map (PMC or Scav) or a new ping of mine opens the planner there.
+  // Which map the overlay shows (Tomas 2026-12-15):
+  //  - outside a raid it mirrors the main planner (map and options);
+  //  - in a raid it's free: browse other maps while the main planner tracks the raid;
+  //  - my ping or a squadmate's ping jumps it to that map (the main planner only follows mine).
+  const go = (h: string) => {
+    if (h && location.hash !== h) location.hash = h;
+  };
+  const toMap = (map: string | null) => {
+    if (map && !location.hash.startsWith(`#/planner/${map}`)) location.hash = `#/planner/${map}`;
+  };
+  const mainHash = () => readJson<string>('planner:mainHash', '');
+  if (!location.hash.startsWith('#/planner')) location.hash = eft.currentMap ? overlayRoute() : mainHash() || overlayRoute();
+
+  let lastMain = mainHash();
+  const started = Date.now();
   let lastMap = eft.currentMap;
   let lastPin = eft.myPin?.at ?? 0;
+  let lastMate = started;
+
+  // main planner changes, mirrored while not in a raid
+  const t = setInterval(() => {
+    const h = mainHash();
+    if (h === lastMain) return;
+    lastMain = h;
+    if (!eft.currentMap) go(h);
+  }, 1000);
+  $effect(() => () => clearInterval(t));
+
+  // raid start: open the raid's map; raid end: back to mirroring the main planner
   $effect(() => {
     const map = eft.currentMap;
-    const pin = eft.myPin;
-    const target = pin && pin.at !== lastPin ? pin.map : map !== lastMap ? map : undefined;
+    if (map === lastMap) return;
     lastMap = map;
-    lastPin = pin?.at ?? 0;
-    if (target === undefined) return;
-    const want = target ? `#/planner/${target}` : '#/planner';
-    if (!location.hash.startsWith(want)) location.hash = want;
+    if (map) toMap(map);
+    else go(mainHash());
+  });
+  // my ping
+  $effect(() => {
+    const pin = eft.myPin;
+    if (!pin || pin.at === lastPin) return;
+    lastPin = pin.at;
+    toMap(pin.map);
+  });
+  // a squadmate's ping (newer than when this window opened)
+  $effect(() => {
+    let newest: { map: string; at: number } | null = null;
+    for (const m of squad.others) {
+      const p = m.data?.pin;
+      if (p && p.at > lastMate && (!newest || p.at > newest.at)) newest = p;
+    }
+    if (!newest) return;
+    lastMate = newest.at;
+    toMap(newest.map);
   });
 
   async function hide() {

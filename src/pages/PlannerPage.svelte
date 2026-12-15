@@ -21,6 +21,14 @@
   import { isOverlayWindow } from '../lib/overlay';
   // In the raid overlay (hotkey window) the panel is compact and has no bookmark button.
   const inOverlay = isOverlayWindow();
+  // The main planner publishes what it shows (map + options) so the overlay can mirror it
+  // outside a raid; the overlay publishes its map for the quest window.
+  $effect(() => {
+    void router.route;
+    if (router.route.parts[0] !== 'planner') return;
+    if (inOverlay) writeJson('overlay:map', router.route.parts[1] ?? null);
+    else writeJson('planner:mainHash', location.hash);
+  });
   import { pinsOn, posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
   import SquadLegend from '../lib/components/SquadLegend.svelte';
   import { loot } from '../lib/stores/loot.svelte';
@@ -342,6 +350,8 @@
   });
   function openExtract(id: string | null | undefined) {
     if (!id || !gameMap) return;
+    // second click on Info closes it again
+    if (infoMarker?.id === `ex:${id}`) return void (infoMarker = null);
     infoMarker = mapMarkers(gameMap).find((m) => m.id === `ex:${id}`) ?? null;
   }
   function onMarkerClick(m: MarkerSpec) {

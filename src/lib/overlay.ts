@@ -79,9 +79,11 @@ export async function toggleOverlay() {
   const all = [OVERLAY, MINI, CART_WIN];
   const planner = await WebviewWindow.getByLabel(OVERLAY);
   if (planner && (await planner.isVisible())) {
+    writeJson('overlay:open', false);
     for (const l of all) await (await WebviewWindow.getByLabel(l))?.hide();
     return;
   }
+  writeJson('overlay:open', true);
   for (const label of wanted()) {
     const w = await WebviewWindow.getByLabel(label);
     if (w) {

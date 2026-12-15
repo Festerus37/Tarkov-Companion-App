@@ -149,3 +149,18 @@ h3 {
 .art > * {
   position: relative;
 }
+
+/* Raid overlay window: map first, compact side panel (or none). */
+.overlay-win .split {
+  grid-template-columns: 1fr 230px;
+}
+.overlay-win.overlay-nopanel .split {
+  grid-template-columns: 1fr 0;
+}
+.overlay-win.overlay-nopanel .split > .side {
+  display: none;
+}
+.overlay-win .split > .side {
+  padding: 8px;
+  font-size: 0.8rem;
+}

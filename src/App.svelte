@@ -17,7 +17,8 @@
   import { eft } from './lib/stores/eft.svelte';
   import MiniPage from './pages/MiniPage.svelte';
   import { isMiniWindow } from './lib/mini';
-  import { isOverlayWindow, setOverlayHotkey } from './lib/overlay';
+  import { isCartWindow, isOverlayWindow, rememberGeometry, setOverlayHotkey } from './lib/overlay';
+  import CartWindow from './pages/CartWindow.svelte';
   import OverlayPage from './pages/OverlayPage.svelte';
   import { settings } from './lib/stores/settings.svelte';
   import Onboarding from './lib/components/Onboarding.svelte';
@@ -36,15 +37,18 @@
   // The raid overlay (hotkey, top-left planner) is a second window too: it only
   // pulls the squad for pins and follows the raid map the main window writes.
   const overlay = isOverlayWindow();
-  const mini = isMiniWindow() || overlay;
+  const cartWin = isCartWindow();
+  const mini = isMiniWindow() || overlay || cartWin;
   void app.load();
   if (!mini) {
     squad.start();
     void eft.start();
     void updater.start();
     if (settings.s.overlayKey) void setOverlayHotkey(settings.s.overlayKey);
-  } else if (overlay) {
-    squad.start();
+  } else {
+    // raid windows (hotkey): planner + cart need squad pins/carts; all remember where they were put
+    if (overlay || cartWin) squad.start();
+    void rememberGeometry();
   }
 
   // While we have no data at all (e.g. tarkov.dev outage), keep retrying quietly.
@@ -91,6 +95,8 @@
 
 {#if overlay}
   <OverlayPage />
+{:else if cartWin}
+  <CartWindow />
 {:else if mini}
   <MiniPage />
 {:else}

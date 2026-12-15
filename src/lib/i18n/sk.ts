@@ -527,4 +527,6 @@ export const SK: Record<string, string> = {
   'Show / hide now': 'Zobraziť / skryť teraz',
   'Windows refused that key (another app may use it):': 'Windows túto klávesu odmietol (možno ju používa iná aplikácia):',
   'Hide': 'Skryť',
+  'Hide panel': 'Skryť panel',
+  'Show panel': 'Zobraziť panel',
 };

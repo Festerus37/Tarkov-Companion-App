@@ -18,7 +18,9 @@
   import { app } from '../lib/stores/app.svelte';
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
-  import { openMiniWindow } from '../lib/mini';
+  import { isOverlayWindow } from '../lib/overlay';
+  // In the raid overlay (hotkey window) the panel is compact and has no bookmark button.
+  const inOverlay = isOverlayWindow();
   import { pinsOn, posTuple, squad, tuplePos } from '../lib/stores/squad.svelte';
   import SquadLegend from '../lib/components/SquadLegend.svelte';
   import { loot } from '../lib/stores/loot.svelte';
@@ -431,8 +433,7 @@
         <select value={gameMap.normalizedName} onchange={(e) => router.go(href('planner', e.currentTarget.value))}>
           {#each pickable as m (m.id)}<option value={m.normalizedName}>{m.name}</option>{/each}
         </select>
-        <button title={existing ? _('Remove bookmark') : _('Bookmark this plan')} onclick={bookmark}>{existing ? '★' : '☆'}</button>
-        <button title={_('Mini window (always on top)')} onclick={() => void openMiniWindow()}>⧉</button>
+        {#if !inOverlay}<button title={existing ? _('Remove bookmark') : _('Bookmark this plan')} onclick={bookmark}>{existing ? '★' : '☆'}</button>{/if}
       </div>
 
       <div class="chainbox">

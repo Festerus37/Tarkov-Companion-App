@@ -5,8 +5,16 @@
   import PlannerPage from './PlannerPage.svelte';
   import { overlayRoute } from '../lib/overlay';
   import { app } from '../lib/stores/app.svelte';
+  import { readJson, writeJson } from '../lib/stores/persist';
 
   document.documentElement.style.setProperty('--header-h', '24px');
+  document.documentElement.classList.add('overlay-win');
+  // Map first: the side panel can be folded away entirely.
+  let panel = $state(readJson('overlay:panel', true));
+  $effect(() => {
+    writeJson('overlay:panel', panel);
+    document.documentElement.classList.toggle('overlay-nopanel', !panel);
+  });
   if (!location.hash.startsWith('#/planner')) location.hash = overlayRoute();
   addEventListener('storage', (e) => {
     if (e.key === 'eft:currentMap') location.hash = overlayRoute();
@@ -20,7 +28,10 @@
 
 <div class="bar" data-tauri-drag-region>
   <span data-tauri-drag-region>{_('Raid overlay')}</span>
-  <button onclick={hide} title={_('Hide')}>✕</button>
+  <span class="btns">
+    <button onclick={() => (panel = !panel)} title={panel ? _('Hide panel') : _('Show panel')}>{panel ? '▸' : '◂'}</button>
+    <button onclick={hide} title={_('Hide')}>✕</button>
+  </span>
 </div>
 <div class="body">
   {#if app.data}<PlannerPage />{:else}<p class="muted">{_('Loading…')}</p>{/if}

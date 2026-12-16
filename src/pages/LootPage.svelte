@@ -290,7 +290,10 @@
 
   <section class="items">
     <div class="bar">
-      <input placeholder={_('Search items…')} value={search} oninput={(e) => setQuery({ q: e.currentTarget.value })} />
+      <span class="search">
+        <input placeholder={_('Search items…')} value={search} oninput={(e) => setQuery({ q: e.currentTarget.value })} onkeydown={(e) => e.key === 'Escape' && search && setQuery({ q: null })} />
+        {#if search}<button class="clr" aria-label={_('Clear')} onclick={(e) => { setQuery({ q: null }); (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus(); }}>✕</button>{/if}
+      </span>
       <select value={sort} onchange={(e) => setQuery({ sort: e.currentTarget.value })}>
         <option value="slot">{_('Value per slot')}</option>
         {#if sec === 'all'}
@@ -632,6 +635,27 @@
   }
   .bar input[placeholder] {
     width: 240px;
+    padding-right: 26px;
+  }
+  .search {
+    position: relative;
+    display: inline-flex;
+  }
+  .clr {
+    position: absolute;
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--muted);
+    line-height: 1;
+  }
+  .clr:hover {
+    color: var(--text, #fff);
   }
   .grid {
     display: grid;

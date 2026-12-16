@@ -45,6 +45,8 @@
     void eft.start();
     void updater.start();
     if (settings.s.overlayKey) void setOverlayHotkey(settings.s.overlayKey);
+    // the raid cart window asks us to open an item page
+    if (inTauri) void import('@tauri-apps/api/event').then(({ listen }) => listen<string>('open-route', (e) => (location.hash = e.payload)));
   } else {
     // raid windows (hotkey): planner + cart need squad pins/carts; all remember where they were put
     if (overlay || cartWin) squad.start();

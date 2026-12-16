@@ -71,6 +71,14 @@ class Cart {
     }
     writeJson('cart', this.items);
   }
+  /** Exact amount from the cart's +/- buttons or number field (at least 1). */
+  setCount(index: number, count: number) {
+    const c = this.items[index];
+    const n = Math.max(1, Math.min(9999, Math.round(count) || 1));
+    if (!c || c.count === n) return;
+    this.items = this.items.map((x, i) => (i === index ? { ...x, count: n } : x));
+    writeJson('cart', this.items);
+  }
   remove(index: number) {
     this.items = this.items.filter((_, i) => i !== index);
     writeJson('cart', this.items);

@@ -543,4 +543,5 @@ export const SK: Record<string, string> = {
   'Where I pinged': 'Kde som pingol',
   'Next to the transit back to': 'Pri tranzite späť na',
   'Take a screenshot in game or pick a spot: the route starts there.': 'Sprav v hre screenshot alebo vyber miesto: trasa začne tam.',
+  'Amount': 'Množstvo',
 };

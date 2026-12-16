@@ -76,7 +76,7 @@ export const LAYERS: LayerDef[] = [
   { id: 'cont-pc', label: 'PCs', group: 'Loot', color: '#7fd0ff', defaultOn: false },
   { id: 'cont-tech', label: 'Tech crates & toolboxes', group: 'Loot', color: '#3f7fc0', defaultOn: false },
   { id: 'cont-med', label: 'Medical containers', group: 'Loot', color: '#e66b8a', defaultOn: false },
-  { id: 'cont-food', label: 'Ration crates & fridges', group: 'Loot', color: '#9ac24a', defaultOn: false },
+  { id: 'cont-food', label: 'Ration supply crates', group: 'Loot', color: '#9ac24a', defaultOn: false },
   { id: 'cont-bag', label: 'Jackets & bags', group: 'Loot', color: '#a98bd6', defaultOn: false },
   { id: 'cont-furniture', label: 'Drawers & filing cabinets', group: 'Loot', color: '#c9a77a', defaultOn: false },
   { id: 'cont-crate', label: 'Wooden crates', group: 'Loot', color: '#8a6d3b', defaultOn: false },
@@ -259,8 +259,13 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
       subtitle: [l.lockType, l.needsPower ? 'needs power' : ''].filter(Boolean).join(' · '),
     });
   });
+  // tarkov.dev lists ~800 containers twice (same kind, same spot): keep one.
+  const seenBox = new Set<string>();
   (map.lootContainers ?? []).forEach((c, i) => {
     if (!c.position) return;
+    const key = `${c.lootContainer?.name}|${Math.round(c.position.x * 5)}|${Math.round(c.position.y * 5)}|${Math.round(c.position.z * 5)}`;
+    if (seenBox.has(key)) return;
+    seenBox.add(key);
     out.push({
       id: `lc:${i}`,
       layer: containerLayer(c.lootContainer?.name ?? ''),
@@ -281,7 +286,8 @@ export function mapMarkers(map: GameMap): MarkerSpec[] {
   return out;
 }
 
-/** Container sub-layer by the container's name (tarkov.dev's English names). */
+/** Container sub-layer by the container's name (tarkov.dev's English names).
+ *  Checked 2026-12 against the 27 names in json.tarkov.dev: none falls through to 'container'. */
 export function containerLayer(name: string): LayerId {
   const n = name.toLowerCase();
   if (/cache|stash/.test(n)) return 'cont-stash';

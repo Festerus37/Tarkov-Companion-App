@@ -8,9 +8,10 @@
   import type { Task } from '../lib/api/types';
   import GameMapView from '../lib/map/GameMapView.svelte';
   import LocationSelect from '../lib/components/LocationSelect.svelte';
-  import { LAYERS, mapMarkers, pinMarkers, looseLootMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
+  import { LAYERS, layerById, mapMarkers, pinMarkers, looseLootMarkers, type LayerId, type MapLine, type MarkerSpec } from '../lib/map/markers';
   import { buildPlannerInput, pmcExits, questRelevantOn } from '../lib/planner/groups';
-  import { clusterStops, dist, planRoute } from '../lib/planner/route';
+  import { clusterStops, dist } from '../lib/planner/route';
+  import { DEFAULT_LENGTH, LENGTHS, LOOT_KINDS, isLoot, lootStops, planLootRoute, type LootStop } from '../lib/planner/loot';
   import { spawnAreaMarkers, spawnAreasFor } from '../lib/planner/spawns';
   import { linkTo, suggestChain, transitExit, transitLinks } from '../lib/planner/chain';
   import ConfirmButton from '../lib/components/ConfirmButton.svelte';
@@ -56,6 +57,15 @@
     app.progress.tracked.some((id) => app.tasksById.get(id)?.objectives.some((o) => /\bBTR\b/.test(o?.description ?? ''))),
   );
   const showBtr = $derived(q.btr ? q.btr === '1' : btrQuest);
+  // Loot run: container kinds to visit (?loot=cont-safe,cont-weapon) and a length cap (?len=metres, 0 = none).
+  const lootKinds = $derived(new Set((q.loot ?? '').split(',').filter((k): k is LayerId => (LOOT_KINDS as string[]).includes(k))));
+  const lootLen = $derived(q.len !== undefined && Number.isFinite(+q.len) ? +q.len : DEFAULT_LENGTH);
+  function toggleKind(k: LayerId) {
+    const s = new Set(lootKinds);
+    if (s.has(k)) s.delete(k);
+    else s.add(k);
+    setQuery({ loot: LOOT_KINDS.filter((x) => s.has(x)).join(',') });
+  }
 
   function setQuery(patch: Record<string, string | null>) {
     const next: Record<string, string> = { ...router.route.query };
@@ -99,7 +109,7 @@
   }
   function legHref(m: { normalizedName: string }, i: number) {
     const keep: Record<string, string> = {};
-    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (q[k]) keep[k] = q[k];
+    for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq', 'loot', 'len']) if (q[k]) keep[k] = q[k];
     if (i === 0 && q.spawn && legIndex === 0) keep.spawn = q.spawn;
     const qs = new URLSearchParams(keep).toString();
     return href('planner', m.normalizedName) + (qs ? `?${qs}` : '');
@@ -109,6 +119,7 @@
     const inp = buildPlannerInput(ts, m, doneSet);
     return inp.groups.length + inp.anywhere.length;
   };
+  const legLoot = (m: (typeof pickable)[number]) => (lootKinds.size ? lootStops(mapMarkers(m), lootKinds).length : 0);
   const leftOut = $derived(
     inChain ? pickable.filter((m) => !chain.some((c) => c.id === m.id) && tracked.some((t) => questRelevantOn(t, m))) : [],
   );
@@ -194,13 +205,18 @@
   const arrivalPos = $derived(fromPos ?? (q.spawn === 'transit' ? (arrival?.pos ?? null) : (spawn?.pos ?? null)));
   const waitingArrival = $derived(!!prevMap && !arrivalPos);
   const startPos = $derived(prevMap ? arrivalPos : (spawn?.pos ?? null));
-  const plan = $derived(
+  // Loot stops on this map for the picked kinds; looted ones (ticked this raid) drop off the route.
+  const lootHere = $derived(lootKinds.size ? lootStops(baseMarkers, lootKinds) : []);
+  const lootCount = $derived(new Map(LOOT_KINDS.map((k) => [k, baseMarkers.filter((m) => m.layer === k).length])));
+  let looted = $state<Set<string>>(new Set());
+  const lootPlan = $derived(
     input && !waitingArrival
       ? departure
-        ? planRoute(input.groups, startPos, [transitExit(departure)], departure.markerId)
-        : planRoute(input.groups, startPos, forcedExitId ? exits : exits.filter((e) => !e.coop), forcedExitId)
+        ? planLootRoute(input.groups, lootHere, looted, lootLen, startPos, [transitExit(departure)], departure.markerId)
+        : planLootRoute(input.groups, lootHere, looted, lootLen, startPos, forcedExitId ? exits : exits.filter((e) => !e.coop), forcedExitId)
       : null,
   );
+  const plan = $derived(lootPlan?.route ?? null);
   const clusters = $derived(plan ? clusterStops(plan.stops) : []);
 
   // ---- map drawing ----
@@ -304,17 +320,19 @@
     const out: MarkerSpec[] = [];
     clusters.forEach((cl, i) => {
       const first = cl[0];
+      const allLoot = cl.every((s) => isLoot(s.group));
       out.push({
         id: `stop:${i}`,
         layer: 'route-stop',
         pos: first.pos,
         outline: first.group.candidates[first.candidate].outline,
         title: `${i + 1}. ${[...new Set(cl.map((s) => s.group.title))].join(' + ')}`,
-        subtitle: cl.map((s) => s.group.description).join(' / '),
-        taskId: first.group.taskId,
-        objectiveId: first.group.objectiveId,
+        subtitle: cl.map((s) => s.group.description).filter(Boolean).join(' / ') || undefined,
+        taskId: first.group.taskId || undefined,
+        objectiveId: isLoot(first.group) ? undefined : first.group.objectiveId,
         badge: String(i + 1),
-        dots: objectiveDots(first.group.taskId, first.group.objectiveId),
+        color: allLoot && isLoot(first.group) ? layerById[first.group.main].color : undefined,
+        dots: isLoot(first.group) ? undefined : objectiveDots(first.group.taskId, first.group.objectiveId),
       });
     });
     if (showAlts) {
@@ -362,6 +380,7 @@
       'pin',
       ...(showBtr ? (['btr'] as LayerId[]) : []),
       ...(inChain ? (['transit'] as LayerId[]) : []),
+      ...lootKinds,
       ...extra,
     ]),
   );
@@ -410,13 +429,17 @@
   $effect(() => {
     void mapName;
     history = [];
+    looted = new Set();
   });
+  // Loot stops ("loot:...") are only marked looted for this raid, never saved as progress.
   function tick(objectiveId: string) {
-    if (!app.objectiveSet.has(objectiveId)) app.toggleObjective(objectiveId);
+    if (objectiveId.startsWith('loot:')) looted = new Set([...looted, objectiveId]);
+    else if (!app.objectiveSet.has(objectiveId)) app.toggleObjective(objectiveId);
     history = [...history, objectiveId];
   }
   function untick(objectiveId: string) {
-    if (app.objectiveSet.has(objectiveId)) app.toggleObjective(objectiveId);
+    if (objectiveId.startsWith('loot:')) looted = new Set([...looted].filter((id) => id !== objectiveId));
+    else if (app.objectiveSet.has(objectiveId)) app.toggleObjective(objectiveId);
     history = history.filter((id) => id !== objectiveId);
   }
   function undo() {
@@ -434,6 +457,7 @@
   });
   function resetAll() {
     for (const o of doneHere) untick(o.objectiveId);
+    looted = new Set();
     history = [];
   }
   const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
@@ -446,7 +470,9 @@
     bookmarks.add({
       kind: 'Raid Planner',
       group: gameMap?.name,
-      label: inChain ? chain.map((m) => m.name).join(' → ') : `${active.length} quests${plan?.exit ? ` → ${plan.exit.name}` : ''}`,
+      label: inChain
+        ? chain.map((m) => m.name).join(' → ')
+        : `${active.length} quests${lootKinds.size ? ' + loot run' : ''}${plan?.exit ? ` → ${plan.exit.name}` : ''}`,
       route: currentRoute,
     });
   }
@@ -484,7 +510,7 @@
             {#each chain as m, i (m.id)}
               {#if i}<span class="arr">→</span>{/if}
               <a class="leg" class:cur={i === legIndex} href={legHref(m, i)} title="{legStops(m)} {_('objectives on')} {m.name}">
-                <b>{i + 1}</b> {m.name} <small>{legStops(m) ? `${legStops(m)} obj` : 'pass'}</small>
+                <b>{i + 1}</b> {m.name} <small>{[legStops(m) ? `${legStops(m)} obj` : '', legLoot(m) ? `${legLoot(m)} loot` : ''].filter(Boolean).join(' · ') || 'pass'}</small>
               </a>
             {/each}
           </div>
@@ -535,8 +561,31 @@
         </label>
       {/each}
 
+      <h4>{_('2. Loot run')}</h4>
+      {#if LOOT_KINDS.every((k) => !lootCount.get(k))}
+        <p class="muted small">{_('No container data for')} {gameMap.name}.</p>
+      {:else}
+        <div class="layers kinds">
+          {#each LOOT_KINDS.filter((k) => lootCount.get(k)) as k (k)}
+            <label class="check">
+              <input type="checkbox" checked={lootKinds.has(k)} onchange={() => toggleKind(k)} />
+              <LayerIcon layer={k} color={layerById[k].color} /><span>{_(layerById[k].label)}</span><span class="n">{lootCount.get(k)}</span>
+            </label>
+          {/each}
+        </div>
+        {#if lootKinds.size}
+          <div class="exrow lootlen">
+            <span class="small">{_('Max route')}</span>
+            <select value={String(lootLen)} onchange={(e) => setQuery({ len: e.currentTarget.value === String(DEFAULT_LENGTH) ? null : e.currentTarget.value })}>
+              {#each LENGTHS as l (l)}<option value={String(l)}>{l ? `${l / 1000} km` : _('No limit')}</option>{/each}
+            </select>
+            {#if lootPlan && lootPlan.total}<span class="muted small">{lootPlan.kept}/{lootPlan.total} {_('stops')}</span>{/if}
+          </div>
+        {/if}
+      {/if}
+
       {#if prevMap}
-        <h4>{_('2. Arrive')}</h4>
+        <h4>{_('3. Arrive')}</h4>
         <p class="small">{_('Through the transit from')} <a href={legHref(prevMap, legIndex - 1)}>{prevMap.name}</a></p>
         <select value={fromPos ? 'ping' : (q.spawn ?? '')} onchange={(e) => setQuery({ spawn: e.currentTarget.value === 'ping' ? null : e.currentTarget.value || null, from: e.currentTarget.value === 'ping' ? (q.from ?? null) : null })}>
           <option value="">{_('Where did you arrive? (screenshot or pick)')}</option>
@@ -546,7 +595,7 @@
         </select>
         {#if waitingArrival}<p class="warn small">{_('Take a screenshot in game or pick a spot: the route starts there.')}</p>{/if}
       {:else}
-      <h4>{_('2. Spawn')}</h4>
+      <h4>{_('3. Spawn')}</h4>
       <select value={spawnId ?? ''} onchange={(e) => setQuery({ spawn: e.currentTarget.value || null })}>
         <option value="">{_('Not picked yet (route starts at first objective)')}</option>
         {#each [...spawns].sort((a, b) => a.name.localeCompare(b.name)) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
@@ -554,7 +603,7 @@
       {/if}
 
       {#if nextMap}
-        <h4>{_('3. Leave')}</h4>
+        <h4>{_('4. Leave')}</h4>
         {#if departure}
           <p class="small">{departure.name}{_(', then continue on')} <a href={legHref(nextMap, legIndex + 1)}>{nextMap.name} →</a></p>
           {#if departure.conditions}<p class="muted small">{departure.conditions}</p>{/if}
@@ -562,7 +611,7 @@
           <p class="bad small">{_('No transit from')} {gameMap.name} {_('to')} {nextMap.name}.</p>
         {/if}
       {:else}
-      <h4>{_('3. Exfil')}</h4>
+      <h4>{_('4. Exfil')}</h4>
       <div class="exrow">
         <select value={exitChoice} onchange={(e) => setQuery({ exit: e.currentTarget.value === 'auto' ? null : e.currentTarget.value })}>
           <option value="auto">{_('Auto (')}{requiredExit ? 'quest needs ' + requiredExit.exit.name : 'shortest route'})</option>
@@ -603,8 +652,8 @@
         <h4>{_('Route')}</h4>
         <div class="row">
           <button class="mini" disabled={history.length === 0} onclick={undo} title={_('Bring back the last objective you ticked')}>{_('↶ Undo')}</button>
-          {#if doneHere.length > 0}
-            <ConfirmButton label="Reset route" confirmLabel="Untick {doneHere.length}?" onconfirm={resetAll} />
+          {#if doneHere.length + looted.size > 0}
+            <ConfirmButton label="Reset route" confirmLabel="Untick {doneHere.length + looted.size}?" onconfirm={resetAll} />
           {/if}
         </div>
       </div>
@@ -623,6 +672,16 @@
               <button class="num" onclick={() => focusStop(i)} title={_('Show on map')}>{i + 1}</button>
               <div class="stop">
                 {#each cl as s, j (s.group.id + j)}
+                  {#if isLoot(s.group)}
+                    {@const g = s.group as LootStop}
+                    <div class="obj">
+                      <label class="check" title={_('Looted (removes it from the route)')}>
+                        <input type="checkbox" checked={false} onchange={() => tick(g.id)} />
+                        <LayerIcon layer={g.main} color={layerById[g.main].color} />
+                        <span>{g.title}</span>
+                      </label>
+                    </div>
+                  {:else}
                   <div class="obj">
                     <label class="check" title={_('Mark objective done (removes it from the route)')}>
                       <input type="checkbox" checked={false} onchange={() => tick(s.group.objectiveId)} />
@@ -634,6 +693,7 @@
                       </span>
                     </label>
                   </div>
+                  {/if}
                 {/each}
                 {#if i > 0}
                   <span class="muted small leg">~{fmt(dist(clusters[i - 1][clusters[i - 1].length - 1].pos, cl[0].pos))} {_('from previous')}</span>
@@ -744,6 +804,25 @@
   }
   .opts {
     margin-top: 10px;
+  }
+  .kinds .check {
+    align-items: center;
+    font-size: 0.85rem;
+  }
+  .kinds .check input {
+    margin-top: 0;
+  }
+  .kinds .n {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+  .lootlen {
+    align-items: center;
+    margin-top: 6px;
+  }
+  .lootlen select {
+    flex: 1;
   }
   .layers-btn {
     margin-top: 6px;

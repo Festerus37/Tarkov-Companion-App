@@ -26,7 +26,7 @@ export function isCartWindow(): boolean {
 
 /** Planner route for the raid in progress (last map the log reader saw). */
 export function overlayRoute(): string {
-  const map = readJson<string | null>('eft:currentMap', null);
+  const map = readJson<string | null>('eft:currentMap', null)?.replace(/^ground-zero-(21|tutorial)$/, 'ground-zero');
   return map ? `#/planner/${map}` : '#/planner';
 }
 

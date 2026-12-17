@@ -149,6 +149,8 @@ export const MAP_ALIASES: Record<string, string> = {
   thelab: 'the-lab',
   reserve: 'reserve',
   groundzero: 'ground-zero',
+  groundzero21: 'ground-zero',
+  groundzerotutorial: 'ground-zero',
   labyrinth: 'the-labyrinth',
   thelabyrinth: 'the-labyrinth',
 };
@@ -166,7 +168,7 @@ export const NAME_ID: Record<string, string> = {
   tarkovstreets: 'streets-of-tarkov',
   laboratory: 'the-lab',
   sandbox: 'ground-zero',
-  sandbox_high: 'ground-zero-21',
+  sandbox_high: 'ground-zero',
   labyrinth: 'the-labyrinth',
   terminal: 'terminal',
   icebreaker: 'icebreaker',

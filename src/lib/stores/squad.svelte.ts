@@ -11,7 +11,7 @@ import { readJson, writeJson } from './persist';
 import { rpc, SquadError } from '../squad/api';
 import { slotColor } from '../squad/colors';
 import type { Pos } from '../api/types';
-import { eft, type Pin } from './eft.svelte';
+import { eft, visibleMap, type Pin } from './eft.svelte';
 import { hideout } from './hideout.svelte';
 import { stats } from '../stats/stats.svelte';
 import type { PlayerStats } from '../stats/parse';
@@ -402,10 +402,10 @@ export const tuplePos = (t: [number, number, number]): Pos => ({ x: t[0], y: t[1
 export function pinsOn(mapNormalized: string): { id: string; name: string; color: string; pin: Pin; me: boolean }[] {
   const out: { id: string; name: string; color: string; pin: Pin; me: boolean }[] = [];
   const mine = eft.myPin;
-  if (mine && mine.map === mapNormalized) out.push({ id: 'me', name: app.progress.name || 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
+  if (mine && visibleMap(mine.map) === visibleMap(mapNormalized)) out.push({ id: 'me', name: app.progress.name || 'You', color: squad.session ? squad.color : '#e8e2cf', pin: mine, me: true });
   for (const m of squad.others) {
     const p = m.data?.pin;
-    if (p && p.map === mapNormalized) out.push({ id: m.id, name: m.name, color: m.color, pin: p, me: false });
+    if (p && visibleMap(p.map) === visibleMap(mapNormalized)) out.push({ id: m.id, name: m.name, color: m.color, pin: p, me: false });
   }
   return out;
 }

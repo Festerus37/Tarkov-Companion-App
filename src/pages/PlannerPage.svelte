@@ -20,7 +20,7 @@
   import { bookmarks, cart } from '../lib/stores/bookmarks.svelte';
   import { href, router } from '../lib/stores/router.svelte';
   import { isOverlayWindow } from '../lib/overlay';
-  import { eft } from '../lib/stores/eft.svelte';
+  import { eft, visibleMap } from '../lib/stores/eft.svelte';
   // In the raid overlay (hotkey window) the panel is compact and has no bookmark button.
   const inOverlay = isOverlayWindow();
   // The main planner publishes what it shows (map + options) so the overlay can mirror it
@@ -166,7 +166,7 @@
   // a spawn left over from an earlier raid). Each ping is used once per window.
   $effect(() => {
     const pin = eft.myPin;
-    if (!pin || !gameMap || pin.map !== gameMap.normalizedName) return;
+    if (!pin || !gameMap || visibleMap(pin.map) !== gameMap.normalizedName) return;
     if (Date.now() - pin.at > 120_000) return;
     const key = `planner:spawnPin:${inOverlay ? 'overlay' : 'main'}`;
     if (readJson<number>(key, 0) === pin.at) return;

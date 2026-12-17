@@ -5,7 +5,7 @@
   import PlannerPage from './PlannerPage.svelte';
   import { overlayRoute } from '../lib/overlay';
   import { app } from '../lib/stores/app.svelte';
-  import { eft } from '../lib/stores/eft.svelte';
+  import { eft, visibleMap } from '../lib/stores/eft.svelte';
   import { squad } from '../lib/stores/squad.svelte';
   import { readJson, writeJson } from '../lib/stores/persist';
 
@@ -25,6 +25,7 @@
     if (h && location.hash !== h) location.hash = h;
   };
   const toMap = (map: string | null) => {
+    map = visibleMap(map);
     if (!map || location.hash.startsWith(`#/planner/${map}`)) return;
     // keep a multi-map plan when the new map is one of its legs (e.g. after a transit)
     const qs = new URLSearchParams(location.hash.split('?')[1] ?? '');

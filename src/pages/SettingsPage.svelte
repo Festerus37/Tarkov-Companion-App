@@ -117,7 +117,7 @@
     {#if eft.lastRead}<p class="muted small">{_('Last read')} {when(eft.lastRead)}{eft.currentMap ? ` · in raid: ${eft.currentMap}` : ''}</p>{/if}
     {#if eft.activity.length}
       <ul class="activity">
-        {#each eft.activity as a (a.at + a.text)}<li><span class="muted">{when(a.at)}</span> {a.text}</li>{/each}
+        {#each eft.activity as a, i (i)}<li><span class="muted">{when(a.at)}</span> {a.text}</li>{/each}
       </ul>
     {/if}
     <ConfirmButton label={_('Read all logs again')} confirmLabel={_('Re-read every log from the start?')} onconfirm={() => eft.resetReader()} />

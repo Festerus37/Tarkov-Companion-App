@@ -4,7 +4,7 @@
 // checks for new lines every few seconds. Read-only; never touches the game.
 
 import type { GameMode, Pos } from '../api/types';
-import { app } from './app.svelte';
+import { app, isHiddenMap } from './app.svelte';
 import { settings } from './settings.svelte';
 import { readJson, writeJson } from './persist';
 import { MAP_ALIASES, NAME_ID, parseLog, parseScreenshotName, type LogEvent } from '../eft/logParse';
@@ -68,7 +68,7 @@ class EftStore {
   activity = $state<Activity[]>(readJson('eft:activity', []));
   lastRead = $state<number | null>(null);
   /** Map of the raid you're in (normalizedName), from the logs. */
-  currentMap = $state<string | null>(readJson('eft:currentMap', null));
+  currentMap = $state<string | null>(visibleMap(readJson('eft:currentMap', null)));
   /** Last ping; stays (also across restarts) until the next one. */
   myPin = $state<Pin | null>(readJson<Pin | null>('eft:myPin', null));
   /** Screenshots that became pins (only these are ever deleted). */
@@ -138,6 +138,7 @@ class EftStore {
     location.hash = `#/planner/${map}?${keep.toString()}`;
   }
   #setMap(m: string | null) {
+    m = visibleMap(m);
     this.currentMap = m;
     writeJson('eft:currentMap', m);
   }
@@ -147,7 +148,7 @@ class EftStore {
     // main window writes. Storage events alone aren't enough: a hidden window can miss
     // them, so also re-read every 1.5 s (no-op in the main window, values already match).
     const sync = () => {
-      const map = readJson<string | null>('eft:currentMap', null);
+      const map = visibleMap(readJson<string | null>('eft:currentMap', null));
       if (map !== this.currentMap) this.currentMap = map;
       const pin = readJson<Pin | null>('eft:myPin', null);
       if ((pin?.at ?? 0) !== (this.myPin?.at ?? 0)) this.myPin = pin;
@@ -165,7 +166,9 @@ class EftStore {
     const m =
       app.data?.maps.find((x) => x.nameId?.toLowerCase() === lower) ??
       app.data?.maps.find((x) => flat(x.name) === flat(lower) || flat(x.normalizedName) === flat(lower));
-    return m?.normalizedName ?? NAME_ID[lower] ?? NAME_ID[flat(lower)] ?? MAP_ALIASES[flat(lower)] ?? null;
+    // Ground Zero has a 21+ copy ("sandbox_high") and a tutorial one; the app only shows the base map.
+    if (!m && flat(lower).startsWith('sandbox')) return 'ground-zero';
+    return visibleMap(m?.normalizedName ?? NAME_ID[lower] ?? NAME_ID[flat(lower)] ?? MAP_ALIASES[flat(lower)] ?? null);
   }
 
   async readLogs(initial: boolean) {
@@ -356,3 +359,9 @@ class EftStore {
 }
 
 export const eft = new EftStore();
+
+/** Hidden map variants (Ground Zero 21+ / tutorial) as the map the app shows: pins, planner and
+ *  quest overlay all key on that one. */
+export function visibleMap(m: string | null): string | null {
+  return m && isHiddenMap(m) ? m.replace(/-(21|tutorial)$/, '') : m;
+}

@@ -4,7 +4,7 @@
 import { loadGameData, loadMapConfigs } from '../api/tarkovdev';
 import { wikiTitle } from '../api/wiki';
 import { loadWikiIndex, normMapName, type WikiFacts, type WikiIndex } from '../api/wikiIndex';
-import type { GameData, GameMap, GameMode, Task } from '../api/types';
+import type { GameData, GameMap, GameMode, MapRef, Task } from '../api/types';
 import { readJson, writeJson } from './persist';
 
 export type Faction = 'Any' | 'USEC' | 'BEAR';
@@ -88,8 +88,8 @@ class AppState {
         }),
       ]);
       if (token !== this.loadToken) return; // mode switched mid-load
-      // Ground Zero's tutorial and 21+ variants are the same map: hide them everywhere.
-      this.data = { ...res.data, maps: res.data.maps.filter((m) => !isHiddenMap(m.normalizedName)) };
+      // Ground Zero's tutorial and 21+ variants are the same map: one Ground Zero everywhere.
+      this.data = mergeGroundZero(res.data);
       this.savedAt = res.savedAt;
       this.stale = res.stale;
       this.mapConfigs = configs;
@@ -278,7 +278,7 @@ function factionOk(task: Task, faction: Faction) {
 
 export const app = new AppState();
 
-/** Maps a quest's objectives touch, by normalizedName. */
+/** Ground Zero's tutorial and 21+ copies. */
 export const isHiddenMap = (normalizedName: string) => /^ground-zero-(tutorial|21)$/.test(normalizedName);
 
 export function wikiFacts(task: Task): WikiFacts | undefined {
@@ -322,4 +322,34 @@ export function questMapsDev(task: Task): string[] {
 
 export function mapDisplayName(maps: Map<string, GameMap>, normalizedName: string) {
   return maps.get(normalizedName)?.name ?? normalizedName;
+}
+
+/** Drops Ground Zero's tutorial and 21+ maps and points every reference to them (quests,
+ *  objectives, keys, transits, ...) at the one Ground Zero, so the app never shows them apart. */
+function mergeGroundZero(data: GameData): GameData {
+  const base = data.maps.find((m) => m.normalizedName === 'ground-zero');
+  const maps = data.maps.filter((m) => !isHiddenMap(m.normalizedName));
+  if (!base) return { ...data, maps };
+  const ref = { id: base.id, name: base.name, normalizedName: base.normalizedName };
+  const seen = new WeakSet<object>();
+  const fix = (v: unknown): unknown => {
+    if (Array.isArray(v)) {
+      const out = v.map(fix);
+      // ["Ground Zero", "Ground Zero 21+"] -> one entry
+      const ids = new Set<string>();
+      return out.filter((x) => {
+        if (!x || typeof x !== 'object' || !('normalizedName' in x) || (x as MapRef).id !== ref.id) return true;
+        if (ids.has(ref.id)) return false;
+        ids.add(ref.id);
+        return true;
+      });
+    }
+    if (!v || typeof v !== 'object' || seen.has(v)) return v;
+    seen.add(v);
+    const o = v as Record<string, unknown>;
+    if (typeof o.normalizedName === 'string' && isHiddenMap(o.normalizedName) && !('extracts' in o)) Object.assign(o, ref);
+    for (const k of Object.keys(o)) o[k] = fix(o[k]);
+    return o;
+  };
+  return fix({ ...data, maps }) as GameData;
 }

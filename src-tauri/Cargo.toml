@@ -1,6 +1,6 @@
 [package]
 name = "tarkov-companion"
-version = "1.0.2"
+version = "1.0.3"
 description = "Escape from Tarkov quest and raid companion"
 edition = "2021"
 

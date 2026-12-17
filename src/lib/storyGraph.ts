@@ -127,7 +127,7 @@ export const NODES: GNode[] = [
       ['accidental-witness', 'Accidental Witness', 'Customs dorms: the scribbled-on car', 'Audio tape with incriminating evidence'],
       ['batya', 'Batya', 'BEAR squad spots: Customs, Reserve, Shoreline, Woods', 'Agent network deployment report'],
       ['blue-fire', 'Blue Fire', 'EMERCOM leaflet or Item #1156 note', 'Item #1156 specification'],
-      ['the-unheard', 'The Unheard', 'Note about the Purification (Streets, GZ 21+)', 'Document mentioning the Warden · Fuel catalyst test report'],
+      ['the-unheard', 'The Unheard', 'Note about the Purification (Streets, Ground Zero)', 'Document mentioning the Warden · Fuel catalyst test report'],
       ['they-are-already-here', 'They Are Already Here', 'Note about the Eye of the World', 'ARRS system specifications'],
       ['boreas', 'Boreas', 'Paradigm Shipping poster or IC3 radio (depends on the armored case)', 'Icebreaker archive data'],
       ['the-labyrinth', 'The Labyrinth', 'Shoreline resort basement transit (Knossos key)', 'Labyrinth facility research report'],

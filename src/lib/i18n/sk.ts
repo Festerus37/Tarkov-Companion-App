@@ -303,6 +303,8 @@ export const SK: Record<string, string> = {
   "Quests": "Questy",
   "Quests on this map": "Questy na tejto mape",
   "Raid Planner": "Plánovač raidu",
+  "Planner": "Plánovač",
+  "Back to Raid Planner": "Späť do plánovača raidu",
   "Raid time": "Čas raidu",
   "Raiders": "Raideri",
   "Raids": "Raidy",

@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  // Where each keyed map was left (centre, zoom, floor), so coming back to the
+  // same view (e.g. Raid Planner after opening a quest) doesn't reset it.
+  const savedViews = new Map<string, { center: [number, number]; zoom: number; floor: string }>();
+</script>
+
 <script lang="ts">
   import { t as _ } from '../i18n/index.svelte';
   // Interactive map: tarkov.dev SVG (or tiles) as the base, our markers on top.
@@ -29,9 +35,11 @@
     fadeOtherFloors?: boolean;
     /** Small preview: no panning, zooming or floor picker (quest page mini-map). */
     compact?: boolean;
+    /** Remember pan/zoom/floor under this key and restore it on the next mount. */
+    viewKey?: string;
   }
 
-  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [], fadeOtherFloors = false, compact = false }: Props = $props();
+  let { map, config, markers, visible, focus = [], selected = null, onMarkerClick, lines = [], fadeOtherFloors = false, compact = false, viewKey }: Props = $props();
   let lineGroup: L.LayerGroup | null = null;
   let routeRenderer: L.Renderer | null = null;
 
@@ -73,7 +81,11 @@
     lmap.createPane('route').style.zIndex = '300';
     routeRenderer = L.svg({ pane: 'route' });
     lmap.zoomControl?.setPosition('bottomleft');
-    if (bounds) lmap.fitBounds(bounds);
+    const saved = viewKey ? savedViews.get(viewKey) : undefined;
+    if (saved) {
+      lmap.setView(saved.center, saved.zoom, { animate: false });
+      floor = saved.floor;
+    } else if (bounds) lmap.fitBounds(bounds);
     else lmap.setView([0, 0], 2);
 
     void addBase(bounds);
@@ -82,6 +94,10 @@
   });
 
   onDestroy(() => {
+    if (lmap && viewKey) {
+      const c = lmap.getCenter();
+      savedViews.set(viewKey, { center: [c.lat, c.lng], zoom: lmap.getZoom(), floor });
+    }
     lmap?.remove();
     lmap = null;
   });

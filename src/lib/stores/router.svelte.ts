@@ -17,10 +17,16 @@ function parse(hash: string): Route {
 
 class Router {
   route = $state<Route>(parse(location.hash));
+  /** The exact Raid Planner (map + every option) left by following any link out of it.
+   *  The header shows a back arrow to it until you are in the planner again. */
+  plannerReturn = $state<string | null>(null);
 
   constructor() {
     addEventListener('hashchange', () => {
+      const prev = this.route;
       this.route = parse(location.hash);
+      if (this.route.parts[0] === 'planner') this.plannerReturn = null;
+      else if (prev.parts[0] === 'planner' && prev.parts[1]) this.plannerReturn = `#/${prev.raw}`;
     });
   }
 

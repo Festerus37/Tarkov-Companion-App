@@ -510,6 +510,12 @@
   };
 </script>
 
+<!-- Quest names link to the quest page; in the raid overlay they do nothing
+     (preventDefault also stops the click ticking the objective's checkbox). -->
+{#snippet questName(id: string, name: string)}
+  {#if inOverlay}<span role="presentation" onclick={(e) => e.preventDefault()}>{name}</span>{:else}<a href={href('quests', id)}>{name}</a>{/if}
+{/snippet}
+
 {#if !gameMap}
   <LocationSelect maps={pickable} href={(m) => href('planner', m.normalizedName)} count={(m) => trackedCount(m.normalizedName)} />
 {:else}
@@ -712,7 +718,7 @@
                     <label class="check" title={_('Mark objective done (removes it from the route)')}>
                       <input type="checkbox" checked={false} onchange={() => tick(s.group.objectiveId)} />
                       <span>
-                        <a href={href('quests', s.group.taskId)}>{s.group.title}</a>
+                        {@render questName(s.group.taskId, s.group.title)}
                         {#if s.group.optional}<span class="tag">{_('optional')}</span>{/if}
                         {#if s.group.candidates.length > 1}<span class="tag" title={_('This objective has several possible spots; the nearest one on the route is used')}>{_('1 of')} {s.group.candidates.length} {_('spots')}</span>{/if}
                         <br /><span class="muted small">{s.group.description}</span>
@@ -743,7 +749,7 @@
             <li>
               <label class="check">
                 <input type="checkbox" checked={false} onchange={() => tick(a.objective.id)} />
-                <span><a href={href('quests', a.task.id)}>{a.task.name}</a><br /><span class="muted small">{a.objective.description}</span></span>
+                <span>{@render questName(a.task.id, a.task.name)}<br /><span class="muted small">{a.objective.description}</span></span>
               </label>
             </li>
           {/each}

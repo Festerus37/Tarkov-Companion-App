@@ -398,7 +398,8 @@
   $effect(() => {
     void mapName;
     focus = [];
-    selectedStop = kept?.map === mapName ? kept.selectedStop : null;
+    // (no map = Select location screen: mapName and an empty stash are both undefined/null)
+    selectedStop = kept && mapName && kept.map === mapName ? kept.selectedStop : null;
   });
 
   // Extract / transit details slide in over the map.
@@ -436,9 +437,9 @@
   let history = $state<string[]>([]);
   $effect(() => {
     const m = mapName;
-    const k = kept;
-    history = k?.map === m ? k.history : [];
-    looted = new Set(k?.map === m ? k.looted : []);
+    const k = kept && m && kept.map === m ? kept : null;
+    history = k ? k.history : [];
+    looted = new Set(k ? k.looted : []);
     kept = null;
   });
   onDestroy(() => {

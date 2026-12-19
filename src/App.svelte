@@ -13,6 +13,7 @@
   import SettingsPage from './pages/SettingsPage.svelte';
   import LootPage from './pages/LootPage.svelte';
   import HideoutPage from './pages/HideoutPage.svelte';
+  import CirclePage from './pages/CirclePage.svelte';
   import { squad } from './lib/stores/squad.svelte';
   import { eft } from './lib/stores/eft.svelte';
   import MiniPage from './pages/MiniPage.svelte';
@@ -134,6 +135,8 @@
     <PlannerPage />
   {:else if section === 'loot'}
     <LootPage />
+  {:else if section === 'hideout' && router.route.parts[1] === 'circle'}
+    <CirclePage />
   {:else if section === 'hideout'}
     <HideoutPage />
   {:else if section === 'enemies'}

@@ -64,6 +64,7 @@
   <div class="bar">
     <button disabled={!ready.length} onclick={allReadyToCart} title={_('Adds the items of every upgrade you can start now')}>{_('+ Cart: all')} {ready.length} {_('ready upgrades')}</button>
     <span class="muted small">{totalNeeded} {_('different items still needed')}</span>
+    <a class="circle-btn" href={href('hideout', 'circle')}>{_('Cultist Circle calculator')}</a>
     <span class="grow"></span>
     <SquadLegend />
   </div>
@@ -151,6 +152,17 @@
   }
   .grow {
     flex: 1;
+  }
+  .circle-btn {
+    border: 1px solid color-mix(in srgb, var(--bad) 55%, var(--line));
+    border-radius: 4px;
+    padding: 5px 10px;
+    color: var(--text);
+    text-decoration: none;
+    background: color-mix(in srgb, #7a1d1d 25%, var(--panel-2));
+  }
+  .circle-btn:hover {
+    border-color: var(--accent);
   }
   .pad {
     padding: 16px;

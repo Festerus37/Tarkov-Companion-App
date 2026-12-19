@@ -44,6 +44,16 @@
   const toggleMax = async () => (await win()).toggleMaximize();
   const close = async () => (await win()).close();
   const section = $derived(router.route.parts[0] ?? '');
+  // Back arrow to the planner you came from (see router.plannerReturn).
+  const plannerBack = $derived.by(() => {
+    const r = router.plannerReturn;
+    if (!r || section === 'planner') return null;
+    const [path, qs = ''] = r.replace(/^#\/?/, '').split('?');
+    const name = decodeURIComponent(path.split('/')[1] ?? '');
+    const chain = new URLSearchParams(qs).get('chain')?.split(',') ?? [];
+    const label = (n: string) => app.mapsByName.get(n)?.name ?? n;
+    return { href: r, map: label(name), chain: chain.length > 1 ? chain.map(label).join(' → ') : '' };
+  });
   // Switching tabs closes the cart / bookmarks / alerts dropdowns.
   $effect(() => {
     void section;
@@ -59,6 +69,10 @@
       <a href={href(n.id)} class:active={section === n.id} data-tour="tab-{n.id}">{_(n.label)}</a>
     {/each}
   </nav>
+
+  {#if plannerBack}
+    <a class="planner-back" href={plannerBack.href} title={`${_('Back to Raid Planner')}: ${plannerBack.chain || plannerBack.map}`}>← {_('Planner')}<span class="where">: {plannerBack.map}</span></a>
+  {/if}
 
   <div class="spacer" data-tauri-drag-region></div>
 
@@ -169,6 +183,7 @@
   }
   @media (max-width: 1250px) {
     .lbl,
+    .planner-back .where,
     .brand span {
       display: none;
     }
@@ -211,6 +226,19 @@
   }
   .spacer {
     flex: 1;
+  }
+  /* Same orange as the planner's route line. */
+  header > .planner-back {
+    padding: 5px 10px;
+    border-radius: 4px;
+    color: #f0a030;
+    border: 1px solid color-mix(in srgb, #f0a030 55%, transparent);
+    background: color-mix(in srgb, #f0a030 12%, transparent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  header > .planner-back:hover {
+    background: color-mix(in srgb, #f0a030 22%, transparent);
   }
   .mode {
     display: flex;

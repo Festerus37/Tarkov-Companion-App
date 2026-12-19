@@ -1,4 +1,12 @@
+<script lang="ts" module>
+  // What only lives in the page (not the URL): ticked-off undo history, looted
+  // stops and the picked stop. Kept when you open a quest from the planner and
+  // come back (the "back to Raid Planner" arrow), dropped when the map changes.
+  let kept: { map: string; history: string[]; looted: string[]; selectedStop: number | null } | null = null;
+</script>
+
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import LayerIcon from '../lib/map/LayerIcon.svelte';
   import { t as _ } from '../lib/i18n/index.svelte';
   // Raid Planner: tracked quests on one map -> rough route spawn -> objectives -> exfil.
@@ -390,7 +398,7 @@
   $effect(() => {
     void mapName;
     focus = [];
-    selectedStop = null;
+    selectedStop = kept?.map === mapName ? kept.selectedStop : null;
   });
 
   // Extract / transit details slide in over the map.
@@ -427,9 +435,14 @@
   // them undoable, and "Done on this map" lets you bring any of them back.
   let history = $state<string[]>([]);
   $effect(() => {
-    void mapName;
-    history = [];
-    looted = new Set();
+    const m = mapName;
+    const k = kept;
+    history = k?.map === m ? k.history : [];
+    looted = new Set(k?.map === m ? k.looted : []);
+    kept = null;
+  });
+  onDestroy(() => {
+    if (!inOverlay && mapName) kept = { map: mapName, history: [...history], looted: [...looted], selectedStop };
   });
   // Loot stops ("loot:...") are only marked looted for this raid, never saved as progress.
   function tick(objectiveId: string) {
@@ -489,7 +502,7 @@
 {:else}
   <div class="split">
     {#key gameMap.id}
-      <GameMapView map={gameMap} {config} {markers} {visible} {focus} {lines} selected={selectedId} {onMarkerClick} />
+      <GameMapView map={gameMap} {config} {markers} {visible} {focus} {lines} selected={selectedId} {onMarkerClick} viewKey={inOverlay ? undefined : `planner:${gameMap.id}`} />
     {/key}
     {#if infoMarker}
       {#key infoMarker.id}<ExtractPanel map={gameMap} marker={infoMarker} onClose={() => (infoMarker = null)} />{/key}

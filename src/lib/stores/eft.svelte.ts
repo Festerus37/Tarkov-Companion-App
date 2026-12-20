@@ -131,10 +131,12 @@ class EftStore {
     if (!m) return;
     const qs = new URLSearchParams(m[2]);
     const chain = (qs.get('chain') ?? '').split(',');
-    const i = chain.indexOf(m[1]);
+    const leg = Number(qs.get('leg'));
+    const i = Number.isInteger(leg) && chain[leg] === m[1] ? leg : chain.indexOf(m[1]);
     if (i < 0 || chain[i + 1] !== map) return;
     const keep = new URLSearchParams();
     for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (qs.get(k)) keep.set(k, qs.get(k)!);
+    keep.set('leg', String(i + 1));
     location.hash = `#/planner/${map}?${keep.toString()}`;
   }
   #setMap(m: string | null) {

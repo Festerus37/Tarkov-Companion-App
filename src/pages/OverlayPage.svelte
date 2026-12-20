@@ -30,8 +30,15 @@
     // keep a multi-map plan when the new map is one of its legs (e.g. after a transit)
     const qs = new URLSearchParams(location.hash.split('?')[1] ?? '');
     const keep = new URLSearchParams();
-    if ((qs.get('chain') ?? '').split(',').includes(map))
+    const chain = (qs.get('chain') ?? '').split(',');
+    if (chain.includes(map)) {
       for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq']) if (qs.get(k)) keep.set(k, qs.get(k)!);
+      // a chain can visit a map twice: take the next visit after the current leg
+      const cur = Number(qs.get('leg')) || 0;
+      const next = chain.findIndex((c, j) => c === map && j > cur);
+      const j = next >= 0 ? next : chain.indexOf(map);
+      if (j > 0) keep.set('leg', String(j));
+    }
     const rest = keep.toString();
     location.hash = `#/planner/${map}${rest ? `?${rest}` : ''}`;
   };

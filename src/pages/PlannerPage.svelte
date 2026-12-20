@@ -92,7 +92,13 @@
 
   // ---- multi-map chain (?chain=customs,interchange,streets-of-tarkov) ----
   const chain = $derived((q.chain ?? '').split(',').filter(Boolean).map((n) => app.mapsByName.get(n)).filter(Boolean) as typeof pickable);
-  const legIndex = $derived(gameMap ? chain.findIndex((m) => m.id === gameMap.id) : -1);
+  // A suggested chain can pass the same map twice (e.g. back through Customs), so the
+  // leg is told by ?leg=<index>; without it (old bookmarks) the first visit is used.
+  const legIndex = $derived.by(() => {
+    if (!gameMap) return -1;
+    const li = Number(q.leg);
+    return Number.isInteger(li) && chain[li]?.id === gameMap.id ? li : chain.findIndex((m) => m.id === gameMap.id);
+  });
   const inChain = $derived(chain.length > 1 && legIndex >= 0);
   const prevMap = $derived(inChain && legIndex > 0 ? chain[legIndex - 1] : null);
   const nextMap = $derived(inChain && legIndex < chain.length - 1 ? chain[legIndex + 1] : null);
@@ -101,7 +107,12 @@
   const departure = $derived(gameMap && nextMap ? (linkTo(gameMap, nextMap.normalizedName) ?? null) : null);
   const mapById = $derived(new Map(pickable.map((m) => [m.normalizedName, m])));
   const lastMap = $derived(inChain ? chain[chain.length - 1] : gameMap);
-  const onward = $derived(lastMap ? transitLinks(lastMap).filter((l) => mapById.has(l.to) && !chain.some((c) => c.normalizedName === l.to)) : []);
+  // one entry per destination (a map can have two transits to the same place)
+  const onward = $derived(
+    lastMap
+      ? transitLinks(lastMap).filter((l, i, all) => mapById.has(l.to) && !chain.some((c) => c.normalizedName === l.to) && all.findIndex((x) => x.to === l.to) === i)
+      : [],
+  );
   function setChain(maps: { normalizedName: string }[]) {
     setQuery({ chain: maps.length > 1 ? maps.map((m) => m.normalizedName).join(',') : null, spawn: maps.length > 1 && legIndex > 0 ? null : (q.spawn ?? null), exit: null });
   }
@@ -119,6 +130,7 @@
     const keep: Record<string, string> = {};
     for (const k of ['chain', 'skip', 'cart', 'alts', 'btr', 'sq', 'loot', 'len']) if (q[k]) keep[k] = q[k];
     if (i === 0 && q.spawn && legIndex === 0) keep.spawn = q.spawn;
+    if (i > 0) keep.leg = String(i);
     const qs = new URLSearchParams(keep).toString();
     return href('planner', m.normalizedName) + (qs ? `?${qs}` : '');
   }
@@ -498,6 +510,12 @@
   };
 </script>
 
+<!-- Quest names link to the quest page; in the raid overlay they do nothing
+     (preventDefault also stops the click ticking the objective's checkbox). -->
+{#snippet questName(id: string, name: string)}
+  {#if inOverlay}<span role="presentation" onclick={(e) => e.preventDefault()}>{name}</span>{:else}<a href={href('quests', id)}>{name}</a>{/if}
+{/snippet}
+
 {#if !gameMap}
   <LocationSelect maps={pickable} href={(m) => href('planner', m.normalizedName)} count={(m) => trackedCount(m.normalizedName)} />
 {:else}
@@ -521,7 +539,7 @@
       <div class="chainbox">
         {#if inChain}
           <div class="chain">
-            {#each chain as m, i (m.id)}
+            {#each chain as m, i (i)}
               {#if i}<span class="arr">→</span>{/if}
               <a class="leg" class:cur={i === legIndex} href={legHref(m, i)} title="{legStops(m)} {_('objectives on')} {m.name}">
                 <b>{i + 1}</b> {m.name} <small>{[legStops(m) ? `${legStops(m)} obj` : '', legLoot(m) ? `${legLoot(m)} loot` : ''].filter(Boolean).join(' · ') || 'pass'}</small>
@@ -700,7 +718,7 @@
                     <label class="check" title={_('Mark objective done (removes it from the route)')}>
                       <input type="checkbox" checked={false} onchange={() => tick(s.group.objectiveId)} />
                       <span>
-                        <a href={href('quests', s.group.taskId)}>{s.group.title}</a>
+                        {@render questName(s.group.taskId, s.group.title)}
                         {#if s.group.optional}<span class="tag">{_('optional')}</span>{/if}
                         {#if s.group.candidates.length > 1}<span class="tag" title={_('This objective has several possible spots; the nearest one on the route is used')}>{_('1 of')} {s.group.candidates.length} {_('spots')}</span>{/if}
                         <br /><span class="muted small">{s.group.description}</span>
@@ -731,7 +749,7 @@
             <li>
               <label class="check">
                 <input type="checkbox" checked={false} onchange={() => tick(a.objective.id)} />
-                <span><a href={href('quests', a.task.id)}>{a.task.name}</a><br /><span class="muted small">{a.objective.description}</span></span>
+                <span>{@render questName(a.task.id, a.task.name)}<br /><span class="muted small">{a.objective.description}</span></span>
               </label>
             </li>
           {/each}

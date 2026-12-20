@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t as _ } from '../i18n/index.svelte';
+  import { tick } from 'svelte';
+  import { t as _, i18n } from '../i18n/index.svelte';
   import { app } from '../stores/app.svelte';
   import { bookmarks, cart } from '../stores/bookmarks.svelte';
   import { router, href } from '../stores/router.svelte';
@@ -18,7 +19,8 @@
     { id: 'enemies', label: 'Enemies' },
   ];
 
-  let menu = $state<'bookmarks' | 'cart' | 'bell' | null>(null);
+  let menu = $state<'bookmarks' | 'cart' | 'bell' | 'more' | null>(null);
+
   function openBell() {
     menu = menu === 'bell' ? null : 'bell';
     if (menu === 'bell') squad.markSeen();
@@ -59,22 +61,86 @@
     void section;
     menu = null;
   });
+
+  // Tabs that don't fit go into a "More" dropdown, so the header never grows
+  // past the window and the window buttons on the right always stay visible.
+  // The nav takes all free space; we measure each tab once (per language) and
+  // show the longest prefix that fits.
+  let navEl = $state<HTMLElement>();
+  let backEl = $state<HTMLElement>();
+  let shown = $state<string[]>(NAV.map((n) => n.id));
+  // Flex basis = width of all tabs; the search box has a far bigger shrink factor, so it
+  // gives up its space first, then tabs start moving into "More".
+  let navBasis = $state(0);
+  const tabW = new Map<string, number>();
+  const GAP = 2;
+  const MORE_W = 64;
+  function relayout() {
+    if (!navEl) return;
+    for (const a of navEl.querySelectorAll<HTMLElement>('a[data-id]')) tabW.set(a.dataset.id!, a.offsetWidth);
+    const avail = navEl.clientWidth - (backEl ? backEl.offsetWidth + 8 : 0);
+    const widths = NAV.map((n) => tabW.get(n.id) ?? 90);
+    const total = widths.reduce((a, w) => a + w + GAP, 0);
+    navBasis = total + (backEl ? backEl.offsetWidth + 8 : 0);
+    if (total <= avail) return void (shown = NAV.map((n) => n.id));
+    // The open tab always stays visible; the rest fill in left to right.
+    const active = NAV.findIndex((n) => n.id === section);
+    let used = MORE_W + (active >= 0 ? widths[active] + GAP : 0);
+    const keep = new Set<string>(active >= 0 ? [NAV[active].id] : []);
+    for (let i = 0; i < NAV.length; i++) {
+      if (i === active) continue;
+      if (used + widths[i] + GAP > avail) break;
+      used += widths[i] + GAP;
+      keep.add(NAV[i].id);
+    }
+    if (!keep.size) keep.add(NAV[0].id);
+    shown = NAV.filter((n) => keep.has(n.id)).map((n) => n.id);
+  }
+  $effect(() => {
+    if (!navEl) return;
+    const ro = new ResizeObserver(() => relayout());
+    ro.observe(navEl);
+    return () => ro.disconnect();
+  });
+  // A new language changes tab widths: show all, re-measure, then fit again.
+  $effect(() => {
+    void i18n.lang;
+    void plannerBack;
+    tabW.clear();
+    shown = NAV.map((n) => n.id);
+    void tick().then(relayout);
+  });
+  const overflow = $derived(NAV.filter((n) => !shown.includes(n.id)));
+  // Re-fit when the open tab changes (it must stay visible).
+  $effect(() => {
+    void section;
+    void tick().then(relayout);
+  });
 </script>
 
 <header data-tauri-drag-region>
   <a class="brand" href="#/">TARKOV<span>COMPANION</span></a>
 
-  <nav>
-    {#each NAV as n (n.id)}
-      <a href={href(n.id)} class:active={section === n.id} data-tour="tab-{n.id}">{_(n.label)}</a>
+  <nav bind:this={navEl} data-tauri-drag-region style:flex-basis={navBasis ? `${navBasis}px` : 'auto'}>
+    {#each NAV.filter((n) => shown.includes(n.id)) as n (n.id)}
+      <a href={href(n.id)} data-id={n.id} class:active={section === n.id} data-tour="tab-{n.id}">{_(n.label)}</a>
     {/each}
+    {#if overflow.length}
+      <div class="menu-anchor">
+        <button class="more" class:open={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>{_('More')} ▾</button>
+        {#if menu === 'more'}
+          <div class="moremenu">
+            {#each overflow as n (n.id)}
+              <a href={href(n.id)} data-tour="tab-{n.id}">{_(n.label)}</a>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if plannerBack}
+      <a bind:this={backEl} class="planner-back" href={plannerBack.href} title={`${_('Back to Raid Planner')}: ${plannerBack.chain || plannerBack.map}`}>← {_('Planner')}<span class="where">: {plannerBack.map}</span></a>
+    {/if}
   </nav>
-
-  {#if plannerBack}
-    <a class="planner-back" href={plannerBack.href} title={`${_('Back to Raid Planner')}: ${plannerBack.chain || plannerBack.map}`}>← {_('Planner')}<span class="where">: {plannerBack.map}</span></a>
-  {/if}
-
-  <div class="spacer" data-tauri-drag-region></div>
 
   <SearchBox />
 
@@ -171,8 +237,11 @@
     flex-shrink: 0;
     white-space: nowrap;
   }
-  header > .spacer {
-    flex-shrink: 1;
+  /* The nav takes the free space (and is the drag area); tabs that don't fit
+     move into its "More" menu, so nothing past it can be pushed off-screen. */
+  header > nav {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   header button {
     height: 30px;
@@ -181,7 +250,8 @@
   .lbl {
     margin-left: 5px;
   }
-  @media (max-width: 1250px) {
+  /* Compact before tabs start moving into "More". */
+  @media (max-width: 1440px) {
     .lbl,
     .planner-back .where,
     .brand span {
@@ -206,8 +276,47 @@
   }
   nav {
     display: flex;
+    align-items: center;
     gap: 2px;
     margin-left: 12px;
+    overflow: hidden;
+  }
+  nav > * {
+    flex-shrink: 0;
+  }
+  /* Open dropdown must not be clipped by the nav's overflow. */
+  nav:has(.moremenu) {
+    overflow: visible;
+  }
+  nav .more {
+    height: 30px;
+    padding: 0 10px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+  }
+  nav .more:hover,
+  nav .more.open {
+    color: var(--text);
+  }
+  .moremenu {
+    position: absolute;
+    left: 0;
+    top: 38px;
+    min-width: 170px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    padding: 4px;
+  }
+  .moremenu a {
+    padding: 8px 10px;
+  }
+  .moremenu a:hover {
+    background: var(--panel-2);
   }
   nav a {
     color: var(--muted);
@@ -224,11 +333,9 @@
     background: var(--panel-2);
     box-shadow: inset 0 -2px 0 var(--accent);
   }
-  .spacer {
-    flex: 1;
-  }
   /* Same orange as the planner's route line. */
-  header > .planner-back {
+  nav > .planner-back {
+    margin-left: 8px;
     padding: 5px 10px;
     border-radius: 4px;
     color: #f0a030;
@@ -237,7 +344,7 @@
     text-decoration: none;
     font-weight: 600;
   }
-  header > .planner-back:hover {
+  nav > .planner-back:hover {
     background: color-mix(in srgb, #f0a030 22%, transparent);
   }
   .mode {

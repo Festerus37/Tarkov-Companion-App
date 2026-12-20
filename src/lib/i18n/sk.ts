@@ -218,6 +218,7 @@ export const SK: Record<string, string> = {
   "Minimize": "Minimalizovať",
   "Misc": "Ostatné",
   "Missing in action": "Nezvestný",
+  "More": "Viac",
   "More map layers": "Ďalšie vrstvy mapy",
   "Name": "Meno",
   "Needed by": "Potrebuje",

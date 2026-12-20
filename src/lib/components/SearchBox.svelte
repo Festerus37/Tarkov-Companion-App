@@ -64,7 +64,8 @@
 <style>
   .search {
     position: relative;
-    flex: 0 1 240px;
+    /* Shrinks long before the header tabs do (see Header.svelte nav). */
+    flex: 0 1000 240px;
     min-width: 110px;
   }
   input {
